@@ -375,12 +375,12 @@ or an a2l file that does not do what the description says - or that does not com
      - error (fixed)
      - the document does not match the DDD contract: a missing or unknown key, a value of the
        wrong type, a datatype that does not exist, a shape or a nesting beyond what DDD
-       carries. One finding per violated constraint, each pointing at the offending key, a
-       missing one included; a key no pointer can spell, holding a ``.`` or a bracket or no
-       character at all, is named in the message, and the finding points at the object holding
-       it. It
-       also fires on an archived dictionary written by a newer DDD than the one reading it, on
-       a whole number of more digits than python converts, at the number, the rest of its file
+       carries. One finding per violated constraint - of the rules across several keys of one
+       object, the first it breaks - each pointing at the offending key, a missing one
+       included; a key no pointer can spell, holding a ``.`` or a bracket or no character at
+       all, is named in the message, and the finding points at the object holding it. It also
+       fires on an archived dictionary written by a newer DDD than the one reading it, on a
+       whole number of more digits than python converts, at the number, the rest of its file
        not read, and on an ``extensions`` block holding a number python's reader takes for
        infinity, such as ``1e400``, or a whole number past 64 bits, each at the number, or
        nesting more than 64 levels of arrays and objects, at the block.
@@ -411,9 +411,9 @@ or an a2l file that does not do what the description says - or that does not com
        file's path sorts later by code point is refused rather than allowed to win, whichever
        is read first. One file declaring a name twice is the other half of the
        same rule and is not this check: a types file is validated as a whole before anything
-       looks at what other files declare, so the repeat is a ``schema`` error located at that
-       file, where ``duplicate-unit``, ``duplicate-section``, ``duplicate-constant`` and
-       ``duplicate-raster`` cover both cases and point at the entry.
+       looks at what other files declare, so the repeat is a ``schema`` error, located at the
+       ``name`` given the second time, where ``duplicate-unit``, ``duplicate-section``,
+       ``duplicate-constant`` and ``duplicate-raster`` cover both cases.
    * - ``unknown-type``
      - error
      - a ``typename`` names no type any file of the project declares - on a component

@@ -466,12 +466,12 @@ rather than counted as a description stating three kinds at once.</p></td>
 <td><p>error (fixed)</p></td>
 <td><p>the document does not match the DDD contract: a missing or unknown key, a value of the
 wrong type, a datatype that does not exist, a shape or a nesting beyond what DDD
-carries. One finding per violated constraint, each pointing at the offending key, a
-missing one included; a key no pointer can spell, holding a <code class="docutils literal notranslate"><span class="pre">.</span></code> or a bracket or no
-character at all, is named in the message, and the finding points at the object holding
-it. It
-also fires on an archived dictionary written by a newer DDD than the one reading it, on
-a whole number of more digits than python converts, at the number, the rest of its file
+carries. One finding per violated constraint - of the rules across several keys of one
+object, the first it breaks - each pointing at the offending key, a missing one
+included; a key no pointer can spell, holding a <code class="docutils literal notranslate"><span class="pre">.</span></code> or a bracket or no character at
+all, is named in the message, and the finding points at the object holding it. It also
+fires on an archived dictionary written by a newer DDD than the one reading it, on a
+whole number of more digits than python converts, at the number, the rest of its file
 not read, and on an <code class="docutils literal notranslate"><span class="pre">extensions</span></code> block holding a number python’s reader takes for
 infinity, such as <code class="docutils literal notranslate"><span class="pre">1e400</span></code>, or a whole number past 64 bits, each at the number, or
 nesting more than 64 levels of arrays and objects, at the block.
@@ -507,9 +507,9 @@ c would get is not something an include order should decide, so the declaration 
 file’s path sorts later by code point is refused rather than allowed to win, whichever
 is read first. One file declaring a name twice is the other half of the
 same rule and is not this check: a types file is validated as a whole before anything
-looks at what other files declare, so the repeat is a <code class="docutils literal notranslate"><span class="pre">schema</span></code> error located at that
-file, where <code class="docutils literal notranslate"><span class="pre">duplicate-unit</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-section</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-constant</span></code> and
-<code class="docutils literal notranslate"><span class="pre">duplicate-raster</span></code> cover both cases and point at the entry.</p></td>
+looks at what other files declare, so the repeat is a <code class="docutils literal notranslate"><span class="pre">schema</span></code> error, located at the
+<code class="docutils literal notranslate"><span class="pre">name</span></code> given the second time, where <code class="docutils literal notranslate"><span class="pre">duplicate-unit</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-section</span></code>,
+<code class="docutils literal notranslate"><span class="pre">duplicate-constant</span></code> and <code class="docutils literal notranslate"><span class="pre">duplicate-raster</span></code> cover both cases.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">unknown-type</span></code></p></td>
 <td><p>error</p></td>

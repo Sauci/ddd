@@ -382,7 +382,7 @@ is therefore required wherever storage is named by <code class="docutils literal
 structure member, on a scalar type - exactly as <code class="docutils literal notranslate"><span class="pre">kind</span></code> and <code class="docutils literal notranslate"><span class="pre">volatile</span></code> are, and the
 identity is an answer to state rather than a default to fall into:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check a.ddd.json
-a.ddd.json#component.interface[0].definition: error[schema]: a 'datatype' comes with a 'conversion': the identity ({"kind": "identity"}) is an answer to state, not a default to fall into (got: {"name": "Speed", "kind": "measurement", "datatype": "uin...)
+a.ddd.json#component.interface[0].definition.conversion: error[schema]: a 'datatype' comes with a 'conversion': the identity ({"kind": "identity"}) is an answer to state, not a default to fall into
 1 error
 </pre></div>
 </div>

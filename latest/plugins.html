@@ -431,9 +431,10 @@ it, so a thread that writes to <code class="docutils literal notranslate"><span 
 <code class="docutils literal notranslate"><span class="pre">object_model</span></code> or <code class="docutils literal notranslate"><span class="pre">project_model</span></code> runs on every block written against it, and the
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> or <code class="docutils literal notranslate"><span class="pre">AssertionError</span></code> pydantic turns into a <code class="docutils literal notranslate"><span class="pre">ValidationError</span></code> is how a model
 refuses a block: that verdict is a <code class="docutils literal notranslate"><span class="pre">schema</span></code> finding on the reader’s file, located at the
-failing key. Anything else the model raises is the plugin’s own defect and is reported the way
-a hook’s is - one line naming the plugin, exit 2, <code class="docutils literal notranslate"><span class="pre">plugin-invalid</span></code> in the language server and
-beside the listing of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">artefacts</span></code>, which exit 0.</p>
+failing key, or, from a <code class="docutils literal notranslate"><span class="pre">&#64;model_validator</span></code>, at the block it refuses whole. Anything else the
+model raises is the plugin’s own defect and is reported the way a hook’s is - one line naming the
+plugin, exit 2, <code class="docutils literal notranslate"><span class="pre">plugin-invalid</span></code> in the language server and beside the listing of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span></code>
+and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">artefacts</span></code>, which exit 0.</p>
 </section>
 <section id="writing-a-well-behaved-plugin">
 <span id="a-well-behaved-plugin"></span><h3>Writing a well-behaved plugin<a class="headerlink" href="#writing-a-well-behaved-plugin" title="Link to this heading"></a></h3>

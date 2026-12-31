@@ -124,7 +124,7 @@ both, never neither:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   a.ddd.json#component.interface[0].definition: error[schema]: storage is named exactly once: 'datatype' for a base datatype, 'typename' for a type the project declares (got: {"name": "Count", "kind": "measurement", "volatile": fals...)
+   a.ddd.json#component.interface[0].definition.datatype: error[schema]: storage is named exactly once: 'datatype' for a base datatype, 'typename' for a type the project declares (got: "uint16")
    1 error
 
 Two keys rather than one union, so that each stays what it says. The published schema keeps
@@ -216,8 +216,8 @@ same one:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   sensing.ddd.json#component.interface[0].definition: error[schema]: 'Temperature_t' is a declared type and already fixes what this value means, so 'limits' may not be stated here as well (got: {"name": "Inlet", "kind": "measurement", "typename": "Tem...)
-   types.ddd.json#types[1].members[0]: error[schema]: 'Temperature_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: {"name": "value", "member": "value", "typename": "Tempera...)
+   sensing.ddd.json#component.interface[0].definition.limits: error[schema]: 'Temperature_t' is a declared type and already fixes what this value means, so 'limits' may not be stated here as well (got: {"min": -40, "max": 150})
+   types.ddd.json#types[1].members[0].unit: error[schema]: 'Temperature_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: "degC")
    2 errors
 
 A ``conversion`` or ``limits`` written ``null`` restates nothing: a key that may be ``null`` and
@@ -265,8 +265,8 @@ into a full width member and move every offset after it.
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[0].members[0]: error[schema]: a 'bits' member needs a 'bits' (got: {"name": "ready", "member": "bits", "datatype": "uint16",...)
-   types.ddd.json#types[0].members[1]: error[schema]: a 'value' member has no 'bits' (got: {"name": "history", "member": "value", "datatype": "uint1...)
+   types.ddd.json#types[0].members[0].bits: error[schema]: a 'bits' member needs a 'bits'
+   types.ddd.json#types[0].members[1].bits: error[schema]: a 'value' member has no 'bits' (got: 4)
    2 errors
 
 A member says what its bytes *mean* as well as where they are, because once a structure is
@@ -328,9 +328,9 @@ contradicts:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[0].members[0]: error[schema]: a bitfield of 17 bits does not fit in 'uint16', which holds 16 (got: {"name": "wide", "member": "bits", "datatype": "uint16", ...)
-   types.ddd.json#types[0].members[1]: error[schema]: a bitfield needs an integer datatype, got 'float32'; only an integer can carry one in c (got: {"name": "counted", "member": "bits", "datatype": "float3...)
-   types.ddd.json#types[0].members[2]: error[schema]: a 'bits' member has no 'dimensions' (got: {"name": "flags", "member": "bits", "datatype": "uint8", ...)
+   types.ddd.json#types[0].members[0].bits: error[schema]: a bitfield of 17 bits does not fit in 'uint16', which holds 16 (got: 17)
+   types.ddd.json#types[0].members[1].datatype: error[schema]: a bitfield needs an integer datatype, got 'float32'; only an integer can carry one in c (got: "float32")
+   types.ddd.json#types[0].members[2].dimensions: error[schema]: a 'bits' member has no 'dimensions' (got: [4])
    3 errors
 
 The limits of a bitfield are derived from its **width** and not from the datatype carrying it.
@@ -411,7 +411,7 @@ refused too, because no a2l record exists for it to shape:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[1].members[0]: error[schema]: 'DriverStatus_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: {"name": "status", "member": "value", "typename": "Driver...)
+   types.ddd.json#types[1].members[0].unit: error[schema]: 'DriverStatus_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: "degC")
    1 error
 
 .. code-block:: text

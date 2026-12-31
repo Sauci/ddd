@@ -145,7 +145,7 @@
     <span class="n">derived_range_is_finite</span><span class="p">,</span>
     <span class="n">infinite_limits_message</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ddd.models.refusals</span><span class="w"> </span><span class="kn">import</span> <span class="n">refusals</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ddd.models.refusals</span><span class="w"> </span><span class="kn">import</span> <span class="n">RefusedAtError</span><span class="p">,</span> <span class="n">refusals</span>
 
 <span class="nb">type</span> <span class="n">InitScalar</span> <span class="o">=</span> <span class="p">(</span>
     <span class="n">Annotated</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="n">Field</span><span class="p">(</span><span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">ge</span><span class="o">=-</span><span class="p">(</span><span class="mi">2</span><span class="o">**</span><span class="mi">63</span><span class="p">),</span> <span class="n">le</span><span class="o">=</span><span class="mi">2</span><span class="o">**</span><span class="mi">64</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)]</span>
@@ -530,6 +530,8 @@
 <span class="sd">    Only the meaning keys are refused here. The rest of the difference between a scalar type and</span>
 <span class="sd">    a structure - a structure has no room for a unit at all - needs to know which kind of type</span>
 <span class="sd">    the name refers to, and that is a check rather than a contract rule.</span>
+
+<span class="sd">    One sentence for all of them, at the first it names.</span>
 <span class="sd">    """</span>
     <span class="n">restated</span> <span class="o">=</span> <span class="p">[</span><span class="n">key</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">MEANING_KEYS</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">stated</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">restated</span><span class="p">:</span>
@@ -538,7 +540,7 @@
             <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">typename</span><span class="si">}</span><span class="s2">' is a declared type and already fixes what this value means, so "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">listed</span><span class="si">}</span><span class="s2"> may not be stated here as well"</span>
         <span class="p">)</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">RefusedAtError</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="n">restated</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">refuse_listed_values_on_non_integer</span><span class="p">(</span>
@@ -564,7 +566,7 @@
     <span class="k">else</span><span class="p">:</span>
         <span class="k">return</span>
     <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">listing</span><span class="si">}</span><span class="s2"> requires an integer datatype, got '</span><span class="si">{</span><span class="n">datatype</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">'"</span>
-    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+    <span class="k">raise</span> <span class="n">RefusedAtError</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"datatype"</span><span class="p">)</span>
 
 
 <span class="n">STRING_DATATYPES</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="n">Datatype</span><span class="o">.</span><span class="n">UINT8</span><span class="p">,</span> <span class="n">Datatype</span><span class="o">.</span><span class="n">SINT8</span><span class="p">})</span>
@@ -607,16 +609,16 @@
         <span class="k">return</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">datatype</span><span class="p">,</span> <span class="n">Datatype</span><span class="p">)</span> <span class="ow">and</span> <span class="n">datatype</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">STRING_DATATYPES</span><span class="p">:</span>
         <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"a string conversion needs a byte datatype, uint8 or sint8, got '</span><span class="si">{</span><span class="n">datatype</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">'"</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">RefusedAtError</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"datatype"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">unit</span><span class="p">:</span>
         <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"a string has no unit, got '</span><span class="si">{</span><span class="n">unit</span><span class="si">}</span><span class="s2">'"</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">RefusedAtError</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"unit"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">limits</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">msg</span> <span class="o">=</span> <span class="s2">"a string has no limits; its range is the byte range of its datatype"</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">RefusedAtError</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"limits"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">display_format</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"a string has no display format, got a2l.format '</span><span class="si">{</span><span class="n">display_format</span><span class="si">}</span><span class="s2">'"</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">RefusedAtError</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"a2l"</span><span class="p">,</span> <span class="s2">"format"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">check_string_shape</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="n">ObjectKind</span><span class="p">,</span> <span class="n">shape</span><span class="p">:</span> <span class="n">WrittenShape</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -634,7 +636,7 @@
             <span class="sa">f</span><span class="s2">"a string is a one dimensional array of bytes, which a '</span><span class="si">{</span><span class="n">kind</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">' is not; "</span>
             <span class="sa">f</span><span class="s2">"declare it as a 'measurement' or a 'value_block'"</span>
         <span class="p">)</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">RefusedAtError</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"kind"</span><span class="p">)</span>
     <span class="c1"># Only a curve or a map has no shape of its own, and the kind check above refused both.</span>
     <span class="k">assert</span> <span class="n">shape</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">shape</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
@@ -643,7 +645,7 @@
             <span class="sa">f</span><span class="s2">"a string states exactly one dimension, its length in bytes, got </span><span class="si">{</span><span class="n">spelled</span><span class="si">}</span><span class="s2">; an "</span>
             <span class="sa">f</span><span class="s2">"array of strings is written as an array of structures with a string member"</span>
         <span class="p">)</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">RefusedAtError</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"dimensions"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">check_storage_named_once</span><span class="p">(</span><span class="n">datatype</span><span class="p">:</span> <span class="n">Datatype</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">typename</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -653,13 +655,16 @@
 <span class="sd">    alike - shared the way :func:`refuse_restating` is: two keys stating one storage leaves</span>
 <span class="sd">    a reader guessing which of them counts, and neither stating it leaves nothing to</span>
 <span class="sd">    allocate.</span>
+
+<span class="sd">    Told at the ``datatype`` either way: beside a ``typename`` it restates what the type fixes, as</span>
+<span class="sd">    a ``unit`` there does, and where neither is stated it is the one most definitions need.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="p">(</span><span class="n">datatype</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">typename</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">):</span>
         <span class="n">msg</span> <span class="o">=</span> <span class="p">(</span>
             <span class="s2">"storage is named exactly once: 'datatype' for a base datatype, 'typename' "</span>
             <span class="s2">"for a type the project declares"</span>
         <span class="p">)</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">RefusedAtError</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"datatype"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">check_conversion_stated</span><span class="p">(</span><span class="n">datatype</span><span class="p">:</span> <span class="n">Datatype</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">conversion</span><span class="p">:</span> <span class="n">Conversion</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -674,7 +679,7 @@
             <span class="s2">"a 'datatype' comes with a 'conversion': the identity "</span>
             <span class="s1">'({"kind": "identity"}) is an answer to state, not a default to fall into'</span>
         <span class="p">)</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">RefusedAtError</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"conversion"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">storage_keys</span><span class="p">(</span><span class="n">stated</span><span class="p">:</span> <span class="n">Container</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
@@ -935,19 +940,6 @@
         <span class="k">return</span> <span class="bp">self</span>
 
     <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_a_string_is_a_one_dimensional_byte_array</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataObject</span><span class="p">:</span>
-        <span class="n">refuse_string_misuse</span><span class="p">(</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">datatype</span><span class="p">,</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">conversion</span><span class="p">,</span>
-            <span class="n">unit</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">unit</span><span class="p">,</span>
-            <span class="n">limits</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">limits</span><span class="p">,</span>
-            <span class="n">display_format</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">a2l</span><span class="o">.</span><span class="n">format</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">conversion</span><span class="p">,</span> <span class="n">StringConversion</span><span class="p">):</span>
-            <span class="n">check_string_shape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">declared_shape</span><span class="p">)</span>
-        <span class="k">return</span> <span class="bp">self</span>
-
-    <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_storage_is_named_exactly_once</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataObject</span><span class="p">:</span>
         <span class="n">check_storage_named_once</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">datatype</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">typename</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span>
@@ -961,6 +953,21 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">_a_named_type_is_not_restated</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataObject</span><span class="p">:</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">typename</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">refuse_restating</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">typename</span><span class="p">,</span> <span class="n">stated_keys</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span>
+        <span class="k">return</span> <span class="bp">self</span>
+
+    <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_a_string_is_a_one_dimensional_byte_array</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataObject</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Asked after :meth:`_a_named_type_is_not_restated`: a string stated beside a ``typename``</span>
+<span class="sd">        has to go, and is not told of the dimension it would need."""</span>
+        <span class="n">refuse_string_misuse</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">datatype</span><span class="p">,</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">conversion</span><span class="p">,</span>
+            <span class="n">unit</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">unit</span><span class="p">,</span>
+            <span class="n">limits</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">limits</span><span class="p">,</span>
+            <span class="n">display_format</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">a2l</span><span class="o">.</span><span class="n">format</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">conversion</span><span class="p">,</span> <span class="n">StringConversion</span><span class="p">):</span>
+            <span class="n">check_string_shape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">declared_shape</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__hash__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>

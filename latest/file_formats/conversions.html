@@ -228,7 +228,7 @@ larger one is refused where it is written, rather than read as the float nearest
 a number its author did not write.</p>
 <p><code class="docutils literal notranslate"><span class="pre">factor</span></code> must not be zero, and a file that says otherwise is refused when it is read:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check zerofactor.ddd.json  # a component whose conversion states a factor of zero
-zerofactor.ddd.json#component.interface[0].definition.conversion: error[schema]: factor must not be zero (got: {"kind": "linear", "factor": 0})
+zerofactor.ddd.json#component.interface[0].definition.conversion.factor: error[schema]: factor must not be zero (got: 0)
 1 error
 </pre></div>
 </div>
@@ -269,7 +269,7 @@ enum conversion is a verbal conversion table - the raw value <em>is</em> the phy
 the conversion adds is a name for each of them. It requires an integer datatype, since a state
 machine cannot be in state 2.5 and no calibration tool would know what to display for it:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check enumfloat.ddd.json  # an enum conversion on a float32 object
-enumfloat.ddd.json#component.interface[0].definition: error[schema]: enum conversion 'E_t' requires an integer datatype, got 'float32' (got: {"name": "EnumOnFloat", "datatype": "float32", "conversio...)
+enumfloat.ddd.json#component.interface[0].definition.datatype: error[schema]: enum conversion 'E_t' requires an integer datatype, got 'float32' (got: "float32")
 1 error
 </pre></div>
 </div>

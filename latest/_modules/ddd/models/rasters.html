@@ -114,7 +114,7 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">ConfigDict</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">model_validator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">ConfigDict</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">field_validator</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">ddd.models.common</span><span class="w"> </span><span class="kn">import</span> <span class="n">FileRoot</span><span class="p">,</span> <span class="n">RasterName</span>
 
@@ -215,25 +215,26 @@
         <span class="k">assert</span> <span class="n">nanoseconds</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>  <span class="c1"># the validator refused every other spelling</span>
         <span class="k">return</span> <span class="n">nanoseconds</span>
 
-    <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_cycle_is_a_period_xcp_carries</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">RasterDeclaration</span><span class="p">:</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">cycle</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">return</span> <span class="bp">self</span>
-        <span class="n">nanoseconds</span> <span class="o">=</span> <span class="n">_nanoseconds</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">cycle</span><span class="p">)</span>
+    <span class="nd">@field_validator</span><span class="p">(</span><span class="s2">"cycle"</span><span class="p">)</span>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_cycle_is_a_period_xcp_carries</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">cycle</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">cycle</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">cycle</span>
+        <span class="n">nanoseconds</span> <span class="o">=</span> <span class="n">_nanoseconds</span><span class="p">(</span><span class="n">cycle</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">nanoseconds</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">msg</span> <span class="o">=</span> <span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">cycle</span><span class="si">}</span><span class="s2">' is not a period: write a whole number and a unit, one of "</span>
+                <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2">' is not a period: write a whole number and a unit, one of "</span>
                 <span class="sa">f</span><span class="s2">"'ns', 'us', 'ms' or 's', for example '10ms'"</span>
             <span class="p">)</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_an_event_period</span><span class="p">(</span><span class="n">nanoseconds</span><span class="p">):</span>
             <span class="n">msg</span> <span class="o">=</span> <span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">cycle</span><span class="si">}</span><span class="s2">' is no xcp event period: one is a count of 1 to "</span>
+                <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2">' is no xcp event period: one is a count of 1 to "</span>
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">CYCLE_COUNT_MAX</span><span class="si">}</span><span class="s2"> times a decade from 1ns to 1s, so '1500us' is one and "</span>
                 <span class="sa">f</span><span class="s2">"'1234ms' is not"</span>
             <span class="p">)</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
-        <span class="k">return</span> <span class="bp">self</span></div>
+        <span class="k">return</span> <span class="n">cycle</span></div>
 
 
 

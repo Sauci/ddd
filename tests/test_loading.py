@@ -9,6 +9,7 @@ import itertools
 import json
 import math
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Annotated, Any, ClassVar, Final, NamedTuple
@@ -3277,6 +3278,2204 @@ class TestAKeySpelledAsAKindOrABranch:
         }
         placed = [f"{DEFINITION}.extensions.pl.{line}" for line in said]
         assert refused(tree, files) == placed
+
+
+KINDS_PLUGIN = '''
+"""A plugin whose block holds a pin of one of several kinds, under each of its keys in another of
+the ways in which a model builds its kinds, tells them apart and holds one."""
+
+from collections import defaultdict
+from collections.abc import Sequence
+from copy import deepcopy
+from types import SimpleNamespace
+from typing import Annotated, Any, Literal, NamedTuple, TypedDict
+
+from pydantic import (
+    AliasChoices,
+    AliasPath,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Discriminator,
+    Field,
+    RootModel,
+    Tag,
+    model_validator,
+)
+from pydantic.dataclasses import dataclass
+
+from ddd.plugins import Plugin
+
+CLOSED = ConfigDict(extra="forbid")
+
+
+class Closed(BaseModel):
+    model_config = CLOSED
+
+
+class Adc(Closed):
+    type: Literal["adc"]
+    adc: int
+    size: int
+
+
+class Pwm(Closed):
+    type: Literal["pwm"]
+    size: int
+
+
+class Checked(Closed):
+    type: Literal["checked"]
+    checked: int
+
+    @model_validator(mode="after")
+    def _refused(self) -> "Checked":
+        raise ValueError("a checked pin is no pin")
+
+
+class Wide(Closed):
+    type: Literal["wide"]
+    wide: dict[str, Any]
+    size: int = Field(validation_alias=AliasPath("size", "bits"))
+
+
+class Group(Closed):
+    type: Literal["group"]
+    below: list["Pin"]
+    folded: Annotated["Pin", BeforeValidator(lambda pin: unfolded(pin))] | None = None
+
+
+Pin = Annotated[Adc | Pwm | Checked | Wide | Group, Field(discriminator="type")]
+
+
+class Chain(Closed):
+    type: Literal["chain"]
+    size: int = Field(ge=1)
+    chain: Annotated["Chain | Pwm", Field(discriminator="type")] | None = None
+
+    @model_validator(mode="after")
+    def _known(self) -> "Chain":
+        return self
+
+
+class Link(Closed):
+    """A pin written under its kind, and in it another one that is."""
+
+    type: Literal["link"]
+    link: Annotated[
+        "Link | Pwm", Field(discriminator="type"), BeforeValidator(lambda pin: unfolded(pin))
+    ]
+
+
+class WideInIt(Closed):
+    type: Literal["wide"]
+    wide: Wide
+
+
+class Mux(Closed):
+    """A pin written under its kind, and in it another one that is."""
+
+    type: Literal["mux"]
+    size: int
+    mux: (
+        Annotated[
+            "Mux | Pwm",
+            Field(discriminator="type"),
+            BeforeValidator(lambda pin: of_a_mux(pin)),
+        ]
+        | None
+    ) = None
+
+
+class Gpio(Closed):
+    type: Literal["gpio"]
+    gpio: int
+    bit: int = Field(le=7)
+
+
+class Ranges(RootModel[list[int]]):
+    @model_validator(mode="before")
+    @classmethod
+    def _each_by_name(cls, ranges: Any) -> Any:
+        return values(ranges)
+
+
+OneOrMore = Annotated[
+    Annotated[list[int], BeforeValidator(lambda sizes: values(sizes)), Tag("more")]
+    | Annotated[int, Tag("one")],
+    Discriminator(lambda sizes: "one" if isinstance(sizes, int) else "more"),
+]
+
+
+class Bank(Closed):
+    type: Literal["bank"]
+    name: str = ""
+    sizes: Annotated[list[int], BeforeValidator(lambda sizes: values(sizes))] = []
+    ranges: Ranges | int | None = None
+    gains: OneOrMore | None = None
+
+
+@dataclass(config=CLOSED)
+class AdcRecord:
+    type: Literal["adc"]
+    adc: int
+    size: int
+
+
+@dataclass(config=CLOSED)
+class PwmRecord:
+    type: Literal["pwm"]
+    size: int
+
+
+class AdcKeys(TypedDict):
+    type: Literal["adc"]
+    adc: int
+    size: int
+
+
+class PwmKeys(TypedDict):
+    type: Literal["pwm"]
+    size: int
+
+
+class OpenAdc(BaseModel):
+    type: Literal["adc"]
+    adc: int
+    size: int
+
+
+class OpenPwm(BaseModel):
+    type: Literal["pwm"]
+    size: int
+
+
+class CopiedAdc(Adc):
+    @model_validator(mode="before")
+    @classmethod
+    def _copied(cls, data: Any) -> Any:
+        return dict(data)
+
+
+class CopiedPwm(Pwm):
+    @model_validator(mode="before")
+    @classmethod
+    def _copied(cls, data: Any) -> Any:
+        return dict(data)
+
+
+class First(Closed):
+    type: Literal[1]
+    adc: int
+    size: int
+
+
+class Second(Closed):
+    type: Literal[2]
+    size: int
+
+
+Numbered = Annotated[First | Second, Field(discriminator="type")]
+
+
+class Unknown(Closed):
+    type: Literal[None]
+    size: int
+
+
+class Unnamed(Closed):
+    type: Literal["None"]
+    size: int
+
+
+class Wet(Closed):
+    wet: Literal[True]
+    size: int
+
+
+class Dry(Closed):
+    wet: Literal[False]
+    size: int
+
+
+class AdcOfAKind(Closed):
+    kind: Literal["adc"] = Field(alias="type")
+    adc: int
+    size: int
+
+
+class PwmOfAKind(Closed):
+    kind: Literal["pwm"] = Field(alias="type")
+    size: int
+
+
+PinOfAKind = Annotated[AdcOfAKind | PwmOfAKind, Field(discriminator="kind")]
+
+
+class SlowAdc(Adc):
+    mode: Literal["slow"]
+
+
+class FastAdc(Adc):
+    mode: Literal["fast"]
+
+
+def kind_of(pin: Any) -> str:
+    return "a_" + pin["type"]
+
+
+class Size(Closed):
+    size: int
+
+
+class Board(Closed):
+    adc: Size
+
+
+@dataclass(config=CLOSED)
+class BoardRecord:
+    adc: Size
+
+
+class Row(Closed):
+    pins: list[Board]
+
+
+class RowOfPins(Closed):
+    pins: list[Pin]
+
+
+class Old:
+    class Rack(Closed):
+        pins: list[Board] = []
+
+
+class New:
+    class Rack(Closed):
+        pins: list[Pin] = []
+
+
+class In(Closed):
+    way: Literal["in"]
+
+
+class Out(Closed):
+    way: Literal["out"]
+
+
+Port = Annotated[In | Out, Field(discriminator="way")]
+
+
+class ByAnyName(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    __pydantic_extra__: dict[str, Pin]
+
+
+class BesideBoards(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    __pydantic_extra__: dict[str, Board]
+    pin: Pin
+
+
+class Wired(BaseModel):
+    wires: dict[str, Size] = {}
+    cords: dict[str, Size] = {}
+
+
+def wired(value: Any) -> Any:
+    Wired.model_validate(value)
+    return value
+
+
+def of_a_number(pin: Any) -> Any:
+    """``{"adc": 3}`` is short for an adc of 12 bits."""
+    if "type" not in pin:
+        Number.model_validate(pin)
+        return {"type": "adc", "size": 12, **pin}
+    return pin
+
+
+class Number(BaseModel):
+    adc: int
+
+
+def of_a_copy(pin: Any) -> Any:
+    return of_a_number(deepcopy(pin))
+
+
+def of_a_text(pin: Any) -> Any:
+    """``{"adc": "AN3"}`` is short for the adc of that name."""
+    return of_a_number({**pin, "adc": pin["adc"].removeprefix("AN")})
+
+
+def of_bits(pin: Any) -> Any:
+    """The size of a pin was called its bits."""
+    return {"size" if key == "bits" else key: value for key, value in pin.items()}
+
+
+def of_bits_in_place(pin: Any) -> Any:
+    pin["size"] = pin.pop("bits")
+    return pin
+
+
+def of_a_bank(pin: Any) -> Any:
+    """What a bank has more than one of had another name, and a size may be there alone."""
+    for old, new in [("widths", "sizes"), ("spans", "ranges"), ("ratios", "gains")]:
+        if old in pin:
+            pin[new] = pin.pop(old)
+    if "size" in pin:
+        pin["sizes"] = [pin.pop("size")]
+    return pin
+
+
+def values(sizes: Any) -> Any:
+    """Each of several sizes may have a name."""
+    return [*sizes.values()] if isinstance(sizes, dict) else sizes
+
+
+def of_a_port(pin: Any) -> Any:
+    """A bit of a port in one: ``"3.9"``, ``[3, 9]``, 39, or an object whose first bit is 1."""
+    pin = {key: held for key, held in pin.items() if key != "note"}
+    match pin["gpio"]:
+        case str(text):
+            port, bit = map(int, text.split("."))
+        case [port, bit]:
+            pass
+        case {"gpio": port, "bit": bit}:
+            bit -= 1
+        case number:
+            port, bit = divmod(number, 10)
+    return {**pin, "gpio": port, "bit": bit}
+
+
+def in_bytes(pin: Any) -> Any:
+    """The size of a pin was a number of bytes."""
+    return {**pin, "size": 8 * pin["size"]}
+
+
+def of_a_size(pin: Any) -> Any:
+    """``{"adc": 12}`` is short for an adc of that size."""
+    ((kind, size),) = pin.items()
+    return {"type": kind, "adc": 0, "size": size}
+
+
+def of_bytes(pin: Any) -> Any:
+    """``{"pwm": 2}`` is short for a pwm of that many bytes, whether it says its type or not."""
+    kind = pin.get("type", next(iter(pin)))
+    return {"type": kind, "size": 8 * pin[kind]}
+
+
+def of_a_board(pin: Any) -> Any:
+    """A board is short for the adc on it."""
+    if "type" not in pin:
+        return {"type": "adc", "adc": 0, "size": Board.model_validate(pin).adc.size}
+    return pin
+
+
+def unfolded(pin: Any) -> Any:
+    """``{"adc": {"size": 12}}`` is an adc too, with its keys under its kind."""
+    ((kind, keys),) = pin.items()
+    return {"type": kind, **keys}
+
+
+def of_a_mux(pin: Any) -> Any:
+    """Each pin in a mux has its bits, and may have a note, which the plugin leaves out."""
+    return of_bits({key: held for key, held in unfolded(pin).items() if key != "note"})
+
+
+def flattened(pin: Any) -> Any:
+    """``{"type": "adc", "adc": {"size": 12}}`` is one as well, and a copy is made of it."""
+    pin = deepcopy(pin)
+    return {**pin.pop(pin["type"]), **pin}
+
+
+type Endless = Annotated[Endless | None, BeforeValidator(wired)]
+
+
+class Pair(NamedTuple):
+    left: Pin
+    right: Pin
+
+
+class Ends(NamedTuple):
+    left: Annotated[Pin, Field(alias="first")]
+    right: Annotated[Pin, Field(alias="last")]
+
+
+class Channels(NamedTuple):
+    adc: int
+    pwm: int
+
+
+class FloatRange(Closed):
+    type: Literal["float"]
+    low: float
+
+
+class IntRange(Closed):
+    type: Literal["int"]
+    low: int
+
+
+class Sized(Closed):
+    axis: Size = Field(default={}, validate_default=True)
+
+
+class Pins(Closed):
+    models: Pin | None = None
+    dataclasses: Annotated[AdcRecord | PwmRecord, Field(discriminator="type")] | None = None
+    typed_dicts: Annotated[AdcKeys | PwmKeys, Field(discriminator="type")] | None = None
+    letting_keys_pass: Annotated[OpenAdc | OpenPwm, Field(discriminator="type")] | None = None
+    copied: Annotated[CopiedAdc | CopiedPwm, Field(discriminator="type")] | None = None
+    numbered: Numbered | None = None
+    told_by_null: Annotated[Unknown | Group, Field(discriminator="type")] | None = None
+    told_by_a_none: Annotated[Unnamed | Pwm, Field(discriminator="type")] | None = None
+    told_by_a_truth: Annotated[Wet | Dry, Field(discriminator="wet")] | None = None
+    told_by_an_alias: PinOfAKind | None = None
+    read_as_python: (
+        Annotated[PinOfAKind, BeforeValidator(lambda pin: SimpleNamespace(**pin))] | None
+    ) = None
+    told_by_a_function: (
+        Annotated[
+            Annotated[Adc, Tag("a_adc")] | Annotated[Pwm, Tag("a_pwm")], Discriminator(kind_of)
+        ]
+        | None
+    ) = None
+    kinds_in_a_kind: (
+        Annotated[
+            Annotated[SlowAdc | FastAdc, Field(discriminator="mode")] | Pwm,
+            Field(discriminator="type"),
+        ]
+        | None
+    ) = None
+    kinds_in_a_kind_of_bits: (
+        Annotated[
+            Annotated[SlowAdc | FastAdc, Field(discriminator="mode")] | Pwm,
+            Field(discriminator="type"),
+            BeforeValidator(of_bits),
+        ]
+        | None
+    ) = None
+    listed: list[Pin] = []
+    in_a_row: Sequence[Pin] = ()
+    in_a_tuple: tuple[Pin, ...] = ()
+    paired: tuple[int, Pin] | None = None
+    paired_first: tuple[Pin, int] | None = None
+    a_pair: Pair | None = None
+    ends: Ends | None = None
+    named: dict[str, Pin] = {}
+    grouped: defaultdict[str, list[Pin]] = defaultdict(list)
+    by_any_name: ByAnyName | None = None
+    beside_boards: BesideBoards | None = None
+    renamed: Pin | None = Field(default=None, alias="under-another-name")
+    renamed_twice: Pin | None = Field(
+        default=None, validation_alias=AliasChoices("new-name", "old-name", AliasPath("old", "at"))
+    )
+    first_of_many: Pin | None = Field(default=None, validation_alias=AliasPath("many", 0))
+    second_of_many: Pin | None = Field(default=None, validation_alias=AliasPath("many", 1))
+    far: Pin | None = Field(default=None, validation_alias=AliasPath("so", "far", 0))
+    or_a_number: int | Pin | None = None
+    or_several: Pin | list[Pin] | None = None
+    or_several_numbered: Numbered | list[Numbered] | None = None
+    or_by_name: Pin | dict[str, Pin] | None = None
+    or_boards: list[Pin] | list[Board] | list[BoardRecord] | None = None
+    or_tagged: int | Annotated[list[Pin], Tag("several pins")] | None = None
+    any_but_two: (
+        Annotated[list[Pin], Field(max_length=1)] | Annotated[list[Pin], Field(min_length=3)]
+    ) = []
+    or_a_port: Pin | Port | None = None
+    or_a_group: int | Group | None = None
+    or_a_row: Row | RowOfPins | None = None
+    or_channels: list[Pin] | list[Channels] | None = None
+    or_the_board: Pin | Board | None = None
+    new_or_old: New.Rack | Old.Rack | int | None = None
+    asked_of_another: Annotated[Pin, BeforeValidator(wired)] | None = None
+    or_range: (
+        Annotated[int | float, Field(ge=0)]
+        | Annotated[FloatRange | IntRange, Field(discriminator="type")]
+        | None
+    ) = None
+    or_short: Annotated[Pin, BeforeValidator(of_a_number)] | None = None
+    or_a_copy: Annotated[Pin, BeforeValidator(of_a_copy)] | None = None
+    or_a_text: Annotated[Pin, BeforeValidator(of_a_text)] | None = None
+    or_of_bits: Annotated[Pin, BeforeValidator(of_bits)] | None = None
+    or_of_bits_in_place: Annotated[Pin, BeforeValidator(of_bits_in_place)] | None = None
+    or_a_number_or_of_bits: int | Annotated[Pin, BeforeValidator(of_bits)] | None = None
+    or_of_a_size: Annotated[Pin, BeforeValidator(of_a_size)] | None = None
+    or_of_bytes: Annotated[Pin, BeforeValidator(of_bytes)] | None = None
+    or_wide: Annotated[Pin, BeforeValidator(lambda pin: {"type": "wide", **pin})] | None = None
+    or_a_board: Annotated[Pin, BeforeValidator(of_a_board)] | None = None
+    or_a_copied_board: (
+        Annotated[Pin, BeforeValidator(lambda pin: of_a_board(deepcopy(pin)))] | None
+    ) = None
+    folded: Annotated[Pin, BeforeValidator(unfolded)] | None = None
+    folded_and_copied: (
+        Annotated[Pin, BeforeValidator(lambda pin: unfolded(deepcopy(pin)))] | None
+    ) = None
+    folded_in_bytes: (
+        Annotated[Pin, BeforeValidator(lambda pin: in_bytes(unfolded(pin)))] | None
+    ) = None
+    flat: Annotated[Pin, BeforeValidator(flattened)] | None = None
+    links: Annotated[Link | Pwm, Field(discriminator="type"), BeforeValidator(unfolded)] | None = (
+        None
+    )
+    muxes: Annotated[Mux | Pwm, Field(discriminator="type"), BeforeValidator(of_a_mux)] | None = (
+        None
+    )
+    gpios: (
+        Annotated[Gpio | Pwm, Field(discriminator="type"), BeforeValidator(of_a_port)] | None
+    ) = None
+    banks: (
+        Annotated[Bank | Pwm, Field(discriminator="type"), BeforeValidator(of_a_bank)]
+        | None
+    ) = None
+    or_a_bank: (
+        Annotated[int | bool, Field(union_mode="left_to_right")]
+        | Annotated[Bank, BeforeValidator(of_a_bank)]
+        | None
+    ) = None
+    or_one: OneOrMore | None = None
+    or_ranges: Ranges | int | None = None
+    or_ranges_or_sizes: (
+        Annotated[Ranges | int, Field(union_mode="left_to_right")] | list[Size] | None
+    ) = None
+    sized: Sized | None = None
+    chained: Annotated[Chain | Pwm, Field(discriminator="type")] | None = None
+    chained_and_copied: (
+        Annotated[Chain | Pwm, Field(discriminator="type"), BeforeValidator(deepcopy)] | None
+    ) = None
+    wide_or_not: Annotated[WideInIt | Pwm, Field(discriminator="type")] | None = None
+    endless: Endless | None = None
+
+
+PLUGIN = Plugin(name="hw", object_model=Pins)
+'''
+"""A plugin of one object model, ``Pins``: the kinds of a pin are ``adc``, which has a key of that
+very name, and ``pwm``, which has none, and in one place two more."""
+
+DEEP_PLUGIN = '''
+"""A plugin whose block holds a pin under twenty keys, one below the other, each of which has its
+own name for an alias as well."""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, create_model
+
+from ddd.plugins import Plugin
+
+
+class Adc(BaseModel):
+    type: Literal["adc"]
+    size: int
+
+
+class Pwm(BaseModel):
+    type: Literal["pwm"]
+    size: int
+
+
+Held = Annotated[Adc | Pwm, Field(discriminator="type")]
+for _ in range(20):
+    Held = create_model("Held", __config__=ConfigDict(alias_generator=str), below=(Held, ...))
+
+PLUGIN = Plugin(name="hw", object_model=Held)
+'''
+
+MENDING_PLUGIN = '''
+"""A plugin that reads a pin in several forms, each under a key of its own: what it refuses is of
+the pin it made, and no value that the file has."""
+
+import json
+from types import SimpleNamespace
+from typing import Annotated, Any, Literal
+
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Discriminator,
+    Field,
+    Tag,
+    model_validator,
+)
+
+from ddd.plugins import Plugin
+
+
+class Closed(BaseModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True, populate_by_name=True)
+
+
+class Adc(Closed):
+    kind: Literal["adc"] = Field(alias="type")
+    channel: int = Field(le=15)
+    sample_time: int = 1
+    name: str = ""
+    adc: int | list[int] | dict[str, int] | None = None
+
+
+class Pwm(Closed):
+    kind: Literal["pwm"] = Field(alias="type")
+    channel: int = Field(le=15)
+    duty_cycle: int = 50
+    name: str = ""
+    adc: Any = None
+
+
+Pin = Annotated[Adc | Pwm, Field(discriminator="kind")]
+
+
+def mended(value: Any) -> Any:
+    """As an older file may have it: ``sample-time`` for ``sample_time``, ``3 us`` for 3, ``ADC``
+    for ``adc``, ``none`` for ``null``, and a comment anywhere."""
+    if isinstance(value, dict):
+        kept = {key: held for key, held in value.items() if key != "comment"}
+        return {key.replace("-", "_"): mended(held) for key, held in kept.items()}
+    if isinstance(value, list):
+        return [mended(held) for held in value]
+    if isinstance(value, str):
+        text = value.lower().replace("none", "null").removesuffix(" us")
+        return json.loads(text) if text != value.lower() else text
+    return value
+
+
+def unfolded(pin: Any) -> Any:
+    """``{"adc": {"channel": 3}}``, or ``{"adc": "AN3"}`` for short. A number is the time alone."""
+    ((kind, held),) = pin.items()
+    if isinstance(held, str):
+        return {"type": kind, "channel": int(held.removeprefix("AN"))}
+    if isinstance(held, int):
+        return {"type": kind, "sample_time": held}
+    return {"type": kind, **mended(held or {})}
+
+
+def flattened(pin: Any) -> Any:
+    """``{"type": "adc", "adc": {"channel": 3}}``: what only one of the kind has is under it."""
+    pin = mended(pin)
+    return {**pin.pop(pin["type"]), **pin}
+
+
+def from_one(pin: Any) -> Any:
+    """The first channel is 1 in the file."""
+    return {**pin, "channel": pin["channel"] - 1}
+
+
+def read_back(pin: Any) -> Any:
+    """What a pwm is read back by, its ``adc``, was under the name of its kind. An array is handed
+    on as python has those that nobody changes."""
+    return {
+        "adc" if key == pin["type"] else key: tuple(held) if isinstance(held, list) else held
+        for key, held in pin.items()
+    }
+
+
+class FlatAdc(Adc):
+    """One that flattens its own pins."""
+
+    _flat = model_validator(mode="before")(flattened)
+
+
+class FlatPwm(Pwm):
+    _flat = model_validator(mode="before")(flattened)
+
+
+class SlowAdc(FlatAdc):
+    mode: Literal["slow"]
+
+
+class FastAdc(FlatAdc):
+    mode: Literal["fast"]
+
+
+FlatPin = Annotated[
+    Annotated[SlowAdc | FastAdc, Field(discriminator="mode")] | FlatPwm,
+    Field(discriminator="kind"),
+]
+
+
+def flattened_in_place(pin: Any) -> Any:
+    """The very pin that it was given, in which nothing is left under its kind."""
+    pin.update(pin.pop(pin["type"], {}))
+    return pin
+
+
+class Listed(list):
+    """As the arrays of a library are, which answer neither yes nor no when they are compared."""
+
+    def __eq__(self, other: object) -> bool:
+        raise ValueError("equal in some places")
+
+
+def listed(pin: Any) -> Any:
+    pin["adc"] = Listed(pin["adc"])
+    return pin
+
+
+def gathered(pin: Any) -> Any:
+    """What every pin has beside its kind, and under it what one of the kind has."""
+    pin = mended(pin)
+    kind = next(key for key, held in pin.items() if isinstance(held, dict))
+    return {"type": kind, **pin.pop(kind), **pin}
+
+
+def with_a_kind(pin: Any) -> Any:
+    """A pin with an ``adc`` is one."""
+    return {"type": "adc" if "adc" in pin else "pwm", **pin}
+
+
+class OldInput(BaseModel):
+    channel: int
+
+
+class OldAdc(BaseModel):
+    type: str = "slow"
+    channel: int
+    input: OldInput | None = None
+
+    @model_validator(mode="after")
+    def _slow(self) -> "OldAdc":
+        if self.type != "slow":
+            raise ValueError("an old adc is slow")
+        return self
+
+
+class Spare(Closed):
+    kind: Literal["spare"] = Field(alias="type")
+    channel: int
+
+    @model_validator(mode="after")
+    def _without_a_pin(self) -> "Spare":
+        raise ValueError("a spare channel has no pin")
+
+
+class CheckedAdc(Closed):
+    kind: Literal["adc"] = Field(alias="type")
+    adc: dict[str, Any]
+
+    @model_validator(mode="after")
+    def _known(self) -> "CheckedAdc":
+        OldInput.model_validate(self.adc)
+        return self
+
+
+class Old(BaseModel):
+    adc: OldAdc
+
+
+def known_before(pin: Any) -> Any:
+    """An older model is asked about the pin first."""
+    Old.model_validate(mended(pin))
+    return pin
+
+
+class AnAdc(Closed):
+    adc: Any
+    channel: int
+    sample_time: int = 1
+
+    @model_validator(mode="before")
+    @classmethod
+    def _mended(cls, pin: Any) -> Any:
+        return mended(pin)
+
+
+class APwm(Closed):
+    pwm: Any
+    channel: int
+
+
+class Input(Closed):
+    channel: int
+    gain: int = Field(ge=1)
+    note: str = ""
+
+
+class Net(Closed):
+    adc: Input
+    gain: int = 1
+
+
+class Rc(Closed):
+    type: Literal["rc"]
+    gain: int = Field(ge=1)
+
+
+class Group(Closed):
+    type: Literal["group"]
+    gain: int = 1
+    pins: list[Annotated["Rc | Group", Field(discriminator="type"), BeforeValidator(gathered)]]
+
+
+class Pins(Closed):
+    folded: Annotated[Pin, BeforeValidator(unfolded)] | None = None
+    folded_and_told_by_a_function: (
+        Annotated[
+            Annotated[Adc, Tag("adc")] | Annotated[Pwm, Tag("pwm")],
+            Discriminator(lambda pin: pin["type"]),
+            BeforeValidator(unfolded),
+        ]
+        | None
+    ) = None
+    flat: Annotated[Pin, BeforeValidator(flattened)] | None = None
+    flat_from_one: (
+        Annotated[Pin, BeforeValidator(lambda pin: from_one(flattened(pin)))] | None
+    ) = None
+    flat_by_itself: Annotated[FlatAdc | FlatPwm, Field(discriminator="kind")] | None = None
+    flat_by_the_kind_in_it: FlatPin | None = None
+    flat_in_place: Annotated[Pin, BeforeValidator(flattened_in_place)] | None = None
+    listed_in_place: Annotated[Pin, BeforeValidator(listed)] | None = None
+    from_under_it: (
+        Annotated[
+            Annotated[Input, BeforeValidator(lambda pin: pin["adc"]), Tag("adc")]
+            | Annotated[Input, BeforeValidator(lambda pin: pin["pwm"]), Tag("pwm")],
+            Discriminator(lambda pin: next(iter(pin))),
+        ]
+        | None
+    ) = None
+    or_spare: (
+        Annotated[Adc | Spare, Field(discriminator="kind"), BeforeValidator(unfolded)] | None
+    ) = None
+    checked: Annotated[CheckedAdc | Pwm, Field(discriminator="kind")] | None = None
+    as_python: (
+        Annotated[Pin, BeforeValidator(lambda pin: SimpleNamespace(**unfolded(pin)))] | None
+    ) = None
+    flat_as_python: (
+        Annotated[Pin, BeforeValidator(lambda pin: SimpleNamespace(**flattened(pin)))] | None
+    ) = None
+    inferred_as_python: (
+        Annotated[Pin, BeforeValidator(lambda pin: SimpleNamespace(**with_a_kind(pin)))] | None
+    ) = None
+    or_a_number: int | Annotated[Pin, BeforeValidator(unfolded)] | None = None
+    or_a_number_or_flat: int | Annotated[Pin, BeforeValidator(flattened)] | None = None
+    or_a_number_or_flat_by_the_kind_in_it: int | FlatPin | None = None
+    or_a_number_or_from_one: (
+        int | Annotated[Pin, BeforeValidator(lambda pin: from_one(with_a_kind(pin)))] | None
+    ) = None
+    beside: Annotated[Pin, BeforeValidator(gathered)] | None = None
+    stated: Annotated[Pin, BeforeValidator(mended)] | None = None
+    renamed: Annotated[Pin, BeforeValidator(read_back)] | None = None
+    inferred: Annotated[Pin, BeforeValidator(with_a_kind)] | None = None
+    inferred_from_one: (
+        Annotated[Pin, BeforeValidator(lambda pin: from_one(with_a_kind(pin)))] | None
+    ) = None
+    inferred_and_mended: (
+        Annotated[Pin, BeforeValidator(lambda pin: with_a_kind(mended(pin)))] | None
+    ) = None
+    asked: Annotated[Pin, BeforeValidator(known_before)] | None = None
+    by_a_function: (
+        Annotated[
+            Annotated[AnAdc, Tag("adc")] | Annotated[APwm, Tag("pwm")],
+            Discriminator(lambda pin: "adc" if "adc" in pin else "pwm"),
+        ]
+        | None
+    ) = None
+    or_nets: list[Pin] | list[Net] | None = None
+    nested: (
+        Annotated[Rc | Group, Field(discriminator="type"), BeforeValidator(gathered)] | None
+    ) = None
+
+
+PLUGIN = Plugin(name="hw", object_model=Pins)
+'''
+
+ADC: Final = {"type": "adc", "adc": "three", "size": "big"}
+"""A pin of the kind ``adc`` with a mistake in the key of that name and one in another."""
+
+PWM: Final = {"type": "pwm", "size": "big"}
+"""A pin of the kind ``pwm``, which has no key of that name, with a mistake in one."""
+
+RIGHT: Final = {"type": "pwm", "size": 1}
+"""A pin with no mistake."""
+
+NO_WHOLE_NUMBER: Final = "Input should be a valid integer, unable to parse string as an integer"
+"""What is said of a text where a whole number is wanted."""
+
+NO_FRACTION: Final = "Input should be a valid integer, got a number with a fractional part"
+"""What is said of a number that is none."""
+
+ONE_OF_SEVERAL: Final[dict[str, tuple[dict[str, Any], dict[str, Any], str]]] = {
+    **{
+        key: ({key: ADC}, {key: PWM}, key)
+        for key in (
+            "models",
+            "dataclasses",
+            "typed_dicts",
+            "letting_keys_pass",
+            "copied",
+            "told_by_an_alias",
+            "told_by_a_function",
+            "or_a_number",
+            "or_several",
+            "under-another-name",
+            "new-name",
+            "old-name",
+        )
+    },
+    **{
+        key: ({key: {**ADC, "type": 1}}, {key: {**PWM, "type": 2}}, key)
+        for key in ("numbered", "or_several_numbered")
+    },
+    "kinds_in_a_kind": (
+        {"kinds_in_a_kind": {**ADC, "mode": "fast"}},
+        {"kinds_in_a_kind": PWM},
+        "kinds_in_a_kind",
+    ),
+    "listed": ({"listed": [ADC]}, {"listed": [PWM]}, "listed[0]"),
+    "in_a_row": ({"in_a_row": [ADC]}, {"in_a_row": [PWM]}, "in_a_row[0]"),
+    "in_a_tuple": ({"in_a_tuple": [RIGHT, ADC]}, {"in_a_tuple": [RIGHT, PWM]}, "in_a_tuple[1]"),
+    "one_of_several": ({"or_several": [ADC]}, {"or_several": [PWM]}, "or_several[0]"),
+    "or_tagged": ({"or_tagged": [ADC]}, {"or_tagged": [PWM]}, "or_tagged[0]"),
+    "paired": ({"paired": [7, ADC]}, {"paired": [7, PWM]}, "paired[1]"),
+    "paired_first": ({"paired_first": [ADC, 7]}, {"paired_first": [PWM, 7]}, "paired_first[0]"),
+    "a_pair": ({"a_pair": [RIGHT, ADC]}, {"a_pair": [RIGHT, PWM]}, "a_pair[1]"),
+    "a_pair_by_name": (
+        {"a_pair": {"left": RIGHT, "right": ADC}},
+        {"a_pair": {"left": RIGHT, "right": PWM}},
+        "a_pair.right",
+    ),
+    "a_pair_by_alias": (
+        {"ends": {"first": RIGHT, "last": ADC}},
+        {"ends": {"first": RIGHT, "last": PWM}},
+        "ends.last",
+    ),
+    "first_of_many": ({"many": [ADC]}, {"many": [PWM]}, "many[0]"),
+    "second_of_many": ({"many": [RIGHT, ADC]}, {"many": [RIGHT, PWM]}, "many[1]"),
+    "a_long_way": ({"so": {"far": [ADC]}}, {"so": {"far": [PWM]}}, "so.far[0]"),
+    "one_way_of_several": ({"old": {"at": ADC}}, {"old": {"at": PWM}}, "old.at"),
+    "named": ({"named": {"adc": ADC}}, {"named": {"pwm": PWM}}, "named.{}"),
+    "grouped": ({"grouped": {"adc": [ADC]}}, {"grouped": {"pwm": [PWM]}}, "grouped.{}[0]"),
+    "by_any_name": (
+        {"by_any_name": {"adc": ADC}},
+        {"by_any_name": {"pwm": PWM}},
+        "by_any_name.{}",
+    ),
+    "beside_boards": (
+        {"beside_boards": {"pin": ADC, "a": {"adc": {"size": 1}}}},
+        {"beside_boards": {"pin": PWM}},
+        "beside_boards.pin",
+    ),
+    "in_itself": (
+        {"models": {"type": "group", "below": [{"type": "group", "below": [ADC]}]}},
+        {"models": {"type": "group", "below": [{"type": "group", "below": [PWM]}]}},
+        "models.below[0].below[0]",
+    ),
+}
+"""A block of :data:`KINDS_PLUGIN` with :data:`ADC` in it and one with :data:`PWM`, by the way the
+kinds are built, told apart or held, and where in the block the pin is: the name ``named`` holds
+it under is that of its kind."""
+
+
+class TestThePlaceHasNoKindOfAPluginS:
+    """Where a plugin's model holds an object of one of several kinds, pydantic names the kind on
+    the way to whatever it refuses of the object, as it does of a kind of DDD's own. The finding is
+    at the key of the file, which has no such step: not under the kind's name, and not at a key of
+    the object that is spelled alike, where the object's findings fell together as one."""
+
+    @staticmethod
+    def refused(tree: Path, block: dict[str, Any], plugin: str = KINDS_PLUGIN) -> list[str]:
+        """What loading a project whose one variable states ``block`` of the plugin reports, each
+        finding by its place in the block."""
+        write_plugin(tree / "tools", "pins.py", plugin)
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/pins.py"]),
+            "a.ddd.json": component("A", declare("local", "X", extensions={"hw": block})),
+        }
+        return [line.removeprefix(f"{DEFINITION}.extensions.hw.") for line in refused(tree, files)]
+
+    @pytest.mark.parametrize("way", ONE_OF_SEVERAL)
+    def test_two_mistakes_beside_a_key_named_like_the_kind_are_two(
+        self, tree: Path, way: str
+    ) -> None:
+        block, _, at = ONE_OF_SEVERAL[way]
+        said = self.refused(tree, block)
+        assert said == [
+            f'{at.format("adc")}.adc: {NO_WHOLE_NUMBER} (got: "three")',
+            f'{at.format("adc")}.size: {NO_WHOLE_NUMBER} (got: "big")',
+        ], said
+
+    @pytest.mark.parametrize("way", ONE_OF_SEVERAL)
+    def test_a_mistake_is_at_its_key_and_not_under_the_kind(self, tree: Path, way: str) -> None:
+        _, block, at = ONE_OF_SEVERAL[way]
+        said = self.refused(tree, block)
+        assert said == [f'{at.format("pwm")}.size: {NO_WHOLE_NUMBER} (got: "big")'], said
+
+    @pytest.mark.parametrize(
+        ("way", "unknown"),
+        [
+            ("models", "Extra inputs are not permitted"),
+            ("dataclasses", "Unexpected keyword argument"),
+        ],
+    )
+    def test_a_key_that_is_right_is_told_of_nothing(
+        self, tree: Path, way: str, unknown: str
+    ) -> None:
+        """An ``adc`` that holds what it should, beside a missing key and an unknown one."""
+        said = self.refused(tree, {way: {"type": "adc", "adc": 3, "odd": 1}})
+        assert sorted(said) == [f"{way}.odd: {unknown} (got: 1)", f"{way}.size: Field required"]
+
+    @pytest.mark.parametrize(
+        ("block", "said"),
+        [
+            ({"told_by_an_alias": {}}, "told_by_an_alias.type: Field required"),
+            ({"read_as_python": {}}, "read_as_python.type: Field required"),
+            (
+                {"told_by_an_alias": {"type": "dac"}},
+                "told_by_an_alias.type: Input should be 'adc' or 'pwm' (got: \"dac\")",
+            ),
+            (
+                {"told_by_an_alias": {"kind": "dac"}},
+                "told_by_an_alias.kind: Input should be 'adc' or 'pwm' (got: \"dac\")",
+            ),
+        ],
+        ids=["none", "none-of-an-object-of-python", "one-there-is-not", "by-the-name-in-the-code"],
+    )
+    def test_a_kind_is_refused_at_the_key_of_the_file(
+        self, tree: Path, block: dict[str, Any], said: str
+    ) -> None:
+        """And not at the name that the plugin's code has for the key, unless the pin has that."""
+        assert self.refused(tree, block) == [said]
+
+    @pytest.mark.parametrize(
+        ("block", "at"),
+        [
+            ({"told_by_null": {"type": None, "size": "big"}}, "told_by_null"),
+            (
+                {"told_by_null": {"type": "group", "below": [{"type": "pwm", "size": "big"}]}},
+                "told_by_null.below[0]",
+            ),
+            ({"told_by_a_none": {"type": "None", "size": "big"}}, "told_by_a_none"),
+            ({"told_by_a_truth": {"wet": False, "size": "big"}}, "told_by_a_truth"),
+        ],
+        ids=["null", "one-beside-it", "a-text-that-reads-like-it", "false"],
+    )
+    def test_a_kind_that_is_no_name_is_no_step_either(
+        self, tree: Path, block: dict[str, Any], at: str
+    ) -> None:
+        """pydantic writes a ``null`` as python has it, and a ``false`` as the index 0."""
+        assert self.refused(tree, block) == [f'{at}.size: {NO_WHOLE_NUMBER} (got: "big")']
+
+    def test_a_rule_over_a_whole_pin_is_told_of_the_pin(self, tree: Path) -> None:
+        """And not of the key in it that is named like its kind."""
+        said = self.refused(tree, {"models": {"type": "checked", "checked": 3}})
+        assert said == [
+            'models: a checked pin is no pin (got: {"type": "checked", "checked": 3})'
+        ], said
+
+    def test_a_rule_over_a_whole_pin_is_told_beside_what_another_type_refuses(
+        self, tree: Path
+    ) -> None:
+        """A pin whose keys are all right, where there may be pins by name as well: what refuses
+        its keys is that they are no pins, and that is not what the rule says."""
+        said = self.refused(tree, {"or_by_name": {"type": "checked", "checked": 3}})
+        assert said == [
+            'or_by_name: a checked pin is no pin (got: {"type": "checked", "checked": 3})',
+            'or_by_name.type: Input should be an object (got: "checked")',
+            "or_by_name.checked: Input should be an object (got: 3)",
+        ], said
+
+    @pytest.mark.parametrize(
+        ("pin", "said"),
+        [
+            (
+                PWM,
+                [
+                    f'or_by_name.size: {NO_WHOLE_NUMBER} (got: "big")',
+                    'or_by_name.type: Input should be an object (got: "pwm")',
+                    'or_by_name.size: Input should be an object (got: "big")',
+                ],
+            ),
+            (
+                {**RIGHT, "odd": 1},
+                [
+                    "or_by_name.odd: Extra inputs are not permitted (got: 1)",
+                    'or_by_name.type: Input should be an object (got: "pwm")',
+                    "or_by_name.size: Input should be an object (got: 1)",
+                    "or_by_name.odd: Input should be an object (got: 1)",
+                ],
+            ),
+            (
+                {"type": "pwm", "size": {"bits": 12}},
+                [
+                    'or_by_name.size: Input should be a valid integer (got: {"bits": 12})',
+                    'or_by_name.type: Input should be an object (got: "pwm")',
+                    "or_by_name.size.type: Field required",
+                ],
+            ),
+        ],
+        ids=["a-value", "a-key-it-has-not", "an-object"],
+    )
+    def test_what_a_pin_is_refused_for_is_told_beside_what_another_type_refuses(
+        self, tree: Path, pin: dict[str, Any], said: list[str]
+    ) -> None:
+        """One pin, or pins by name: what is wrong with the pin is told, whatever is wrong with the
+        same keys as pins of that name."""
+        assert self.refused(tree, {"or_by_name": pin}) == said
+
+    @pytest.mark.parametrize(
+        ("block", "said"),
+        [
+            (
+                {"or_a_port": ADC},
+                [
+                    f'or_a_port.adc: {NO_WHOLE_NUMBER} (got: "three")',
+                    f'or_a_port.size: {NO_WHOLE_NUMBER} (got: "big")',
+                    "or_a_port.way: Field required",
+                ],
+            ),
+            (
+                {"or_boards": [PWM]},
+                [
+                    f'or_boards[0].size: {NO_WHOLE_NUMBER} (got: "big")',
+                    "or_boards[0].adc: Field required",
+                    'or_boards[0].type: Extra inputs are not permitted (got: "pwm")',
+                    'or_boards[0].size: Extra inputs are not permitted (got: "big")',
+                ],
+            ),
+            (
+                {"or_boards": [ADC]},
+                [
+                    f'or_boards[0].adc: {NO_WHOLE_NUMBER} (got: "three")',
+                    f'or_boards[0].size: {NO_WHOLE_NUMBER} (got: "big")',
+                    'or_boards[0].adc: Input should be an object (got: "three")',
+                    'or_boards[0].type: Extra inputs are not permitted (got: "adc")',
+                    'or_boards[0].size: Extra inputs are not permitted (got: "big")',
+                ],
+            ),
+            (
+                {"or_a_group": {"type": "group", "below": [PWM]}},
+                [f'or_a_group.Group.below[0].size: {NO_WHOLE_NUMBER} (got: "big")'],
+            ),
+            (
+                {"or_a_row": {"pins": [{"type": "adc", "adc": {"size": 1}}]}},
+                [
+                    'or_a_row.Row.pins[0].type: Extra inputs are not permitted (got: "adc")',
+                    "or_a_row.RowOfPins.pins[0].adc: "
+                    'Input should be a valid integer (got: {"size": 1})',
+                    "or_a_row.RowOfPins.pins[0].size: Field required",
+                ],
+            ),
+        ],
+        ids=[
+            "of-other-kinds",
+            "of-no-kind",
+            "of-no-kind-with-a-key-named-like-one",
+            "under-the-name-of-a-class",
+            "under-a-name-that-begins-with-another",
+        ],
+    )
+    def test_a_kind_goes_where_the_value_may_be_of_another_type(
+        self, tree: Path, block: dict[str, Any], said: list[str]
+    ) -> None:
+        """What each type refuses is told, as it was at two places. The name of a class stays, as it
+        does wherever a value may be of several types."""
+        assert self.refused(tree, block) == said
+
+    def test_what_two_types_refuse_in_the_same_words_is_told_once(self, tree: Path) -> None:
+        """The ``odd`` that neither a pin nor a port has."""
+        said = self.refused(tree, {"or_a_port": {**RIGHT, "way": "in", "odd": 1}})
+        assert said == [
+            'or_a_port.way: Extra inputs are not permitted (got: "in")',
+            "or_a_port.odd: Extra inputs are not permitted (got: 1)",
+            'or_a_port.type: Extra inputs are not permitted (got: "pwm")',
+            "or_a_port.size: Extra inputs are not permitted (got: 1)",
+        ], said
+
+    @pytest.mark.parametrize(
+        ("block", "said"),
+        [
+            ({"or_short": {"adc": "three"}}, f'or_short.adc: {NO_WHOLE_NUMBER} (got: "three")'),
+            (
+                {"or_short": {"adc": None}},
+                "or_short.adc: Input should be a valid integer (got: null)",
+            ),
+            ({"or_short": {"size": 1}}, "or_short.adc: Field required"),
+            (
+                {"or_a_board": {"adc": {"size": "big"}}},
+                f'or_a_board.adc.size: {NO_WHOLE_NUMBER} (got: "big")',
+            ),
+            ({"or_a_board": {"adc": {}}}, "or_a_board.adc.size: Field required"),
+            (
+                {"or_a_copy": {"adc": [3]}},
+                "or_a_copy.adc: Input should be a valid integer (got: [3])",
+            ),
+            ({"or_a_text": {"adc": "ANx"}}, f'or_a_text.adc: {NO_WHOLE_NUMBER} (got: "x")'),
+        ],
+        ids=[
+            "wrong",
+            "null",
+            "missing",
+            "wrong-under-it",
+            "missing-under-it",
+            "of-a-copy",
+            "of-a-part-of-it",
+        ],
+    )
+    def test_a_key_that_a_validator_refuses_by_itself_is_no_kind(
+        self, tree: Path, block: dict[str, Any], said: str
+    ) -> None:
+        """What makes a pin of a short form has refused the ``adc`` in it, before there is a pin of
+        any kind."""
+        assert self.refused(tree, block) == [said]
+
+    @pytest.mark.parametrize(
+        ("pin", "said"),
+        [
+            (
+                {"adc": {"adc": "three", "size": "big"}},
+                [
+                    f'folded.adc.adc: {NO_WHOLE_NUMBER} (got: "three")',
+                    f'folded.adc.size: {NO_WHOLE_NUMBER} (got: "big")',
+                ],
+            ),
+            (
+                {"pwm": {"size": 1, "odd": None}},
+                ["folded.pwm.odd: Extra inputs are not permitted (got: null)"],
+            ),
+            ({"pwm": {}}, ["folded.pwm.size: Field required"]),
+            ({"adc": {"size": 1}}, ["folded.adc.adc: Field required"]),
+            (
+                {"checked": {"checked": 1}},
+                [
+                    "folded.checked: a checked pin is no pin "
+                    '(got: {"type": "checked", "checked": 1})'
+                ],
+            ),
+            (
+                {"group": {"below": [{"type": "pwm", "size": "big"}]}},
+                [f'folded.group.below[0].size: {NO_WHOLE_NUMBER} (got: "big")'],
+            ),
+            (
+                {"group": {"below": [], "folded": {"pwm": {}}}},
+                ["folded.group.folded.pwm.size: Field required"],
+            ),
+        ],
+        ids=["wrong", "unknown", "missing", "missing-too", "rule", "pin-in-it", "folded-in-it"],
+    )
+    def test_a_kind_that_the_file_has_for_a_key_stays(
+        self, tree: Path, pin: dict[str, Any], said: list[str]
+    ) -> None:
+        """The plugin makes a pin of what is under the name of its kind, and that is where the file
+        has what is wrong with it."""
+        assert self.refused(tree, {"folded": pin}) == said
+
+    @pytest.mark.parametrize(
+        ("block", "said"),
+        [
+            ({"folded": {"adc": {"sample-time": 3}}}, "folded.adc.channel: Field required"),
+            (
+                {"folded": {"adc": {"channel": 3, "sample-time": []}}},
+                "folded.adc.sample_time: Input should be a valid integer (got: [])",
+            ),
+            (
+                {"folded": {"adc": "AN99"}},
+                "folded.adc: Input should be less than or equal to 15 (got: 99)",
+            ),
+            ({"folded": {"adc": {"adc": {"channel": 3}}}}, "folded.adc.channel: Field required"),
+            (
+                {"folded_and_told_by_a_function": {"adc": {"sample_time": 3}}},
+                "folded_and_told_by_a_function.adc.channel: Field required",
+            ),
+            (
+                {"flat": {"type": "adc", "name": "fan", "adc": {"sample_time": 3}}},
+                "flat.adc.channel: Field required",
+            ),
+            (
+                {"flat": {"type": "adc", "adc": {"adc": {"channel": 3}}}},
+                "flat.adc.channel: Field required",
+            ),
+            (
+                {"flat": {"type": "adc", "adc": {"channel": 99}}},
+                "flat.adc.channel: Input should be less than or equal to 15 (got: 99)",
+            ),
+            (
+                {"flat": {"type": "adc", "adc": {"channel": [3]}}},
+                "flat.adc.channel: Input should be a valid integer (got: [3])",
+            ),
+            (
+                {"flat": {"type": "adc", "adc": {"channel": {"low": 3}}}},
+                'flat.adc.channel: Input should be a valid integer (got: {"low": 3})',
+            ),
+            (
+                {"flat": {"type": "adc", "adc": {"channel": {"low": 3, "comment": "spare"}}}},
+                'flat.adc.channel: Input should be a valid integer (got: {"low": 3})',
+            ),
+            (
+                {"flat": {"type": "pwm", "pwm": {"channel": 3, "pwm": "3 us"}}},
+                "flat.pwm.pwm: Extra inputs are not permitted (got: 3)",
+            ),
+            (
+                {"or_a_number_or_flat": {"type": "pwm", "pwm": {"channel": 3, "pwm": "3 us"}}},
+                "or_a_number_or_flat.pwm.pwm: Extra inputs are not permitted (got: 3)",
+            ),
+            (
+                {"or_a_number_or_flat": {"type": "adc", "adc": {"comment": "spare"}}},
+                "or_a_number_or_flat.adc.channel: Field required",
+            ),
+            (
+                {
+                    "or_a_number_or_flat_by_the_kind_in_it": {
+                        "type": "adc",
+                        "mode": "slow",
+                        "adc": {},
+                    }
+                },
+                "or_a_number_or_flat_by_the_kind_in_it.adc.channel: Field required",
+            ),
+            ({"as_python": {"adc": {"sample_time": 3}}}, "as_python.adc.channel: Field required"),
+            (
+                {"flat_as_python": {"type": "adc", "adc": {"sample_time": 3}}},
+                "flat_as_python.adc.channel: Field required",
+            ),
+            (
+                {"or_a_number": {"adc": {"channel": "X"}}},
+                f'or_a_number.adc.channel: {NO_WHOLE_NUMBER} (got: "x")',
+            ),
+            (
+                {"beside": {"name": "adc", "adc": {"comment": "spare"}}},
+                "beside.adc.channel: Field required",
+            ),
+            (
+                {"flat": {"type": "adc", "sample_time": 20, "adc": {"channel": "20 us"}}},
+                "flat.adc.channel: Input should be less than or equal to 15 (got: 20)",
+            ),
+            (
+                {"flat": {"type": "adc", "name": "fan", "adc": {"channel": "FAN"}}},
+                f'flat.adc.channel: {NO_WHOLE_NUMBER} (got: "fan")',
+            ),
+            (
+                {"flat_from_one": {"type": "pwm", "duty_cycle": 98, "pwm": {"channel": 99}}},
+                "flat_from_one.pwm.channel: Input should be less than or equal to 15 (got: 98)",
+            ),
+            (
+                {"flat_by_itself": {"type": "adc", "adc": {"sample_time": 3}}},
+                "flat_by_itself.adc.channel: Field required",
+            ),
+            (
+                {"flat_by_the_kind_in_it": {"type": "adc", "mode": "slow", "adc": {}}},
+                "flat_by_the_kind_in_it.adc.channel: Field required",
+            ),
+            (
+                {
+                    "flat_by_the_kind_in_it": {
+                        "type": "adc",
+                        "mode": "slow",
+                        "adc": {"channel": 3, "slow": "3 us"},
+                    }
+                },
+                "flat_by_the_kind_in_it.adc.slow: Extra inputs are not permitted (got: 3)",
+            ),
+            (
+                {"flat_by_the_kind_in_it": {"type": "adc", "mode": "slow", "adc": {"adc": 3}}},
+                "flat_by_the_kind_in_it.adc.channel: Field required",
+            ),
+            (
+                {"from_under_it": {"adc": {"channel": "X", "gain": 1}}},
+                f'from_under_it.adc.channel: {NO_WHOLE_NUMBER} (got: "X")',
+            ),
+            (
+                {"checked": {"type": "adc", "adc": {"channel": "X"}}},
+                f'checked.adc.channel: {NO_WHOLE_NUMBER} (got: "X")',
+            ),
+            (
+                {"flat_in_place": {"type": "adc", "adc": {"sample_time": 3}}},
+                "flat_in_place.adc.channel: Field required",
+            ),
+            (
+                {"flat_in_place": {"type": "adc", "adc": {"channel": "X"}}},
+                f'flat_in_place.adc.channel: {NO_WHOLE_NUMBER} (got: "X")',
+            ),
+        ],
+        ids=[
+            "missing",
+            "wrong",
+            "short",
+            "with-a-key-of-its-name-in-it",
+            "told-by-a-function",
+            "beside-the-kind",
+            "beside-the-kind-with-a-key-of-its-name-in-it",
+            "as-it-is-beside-the-kind",
+            "an-array-beside-the-kind",
+            "an-object-beside-the-kind",
+            "an-object-with-a-comment-beside-the-kind",
+            "an-unknown-key-of-its-name-beside-the-kind",
+            "an-unknown-key-of-its-name-of-a-pin-or-a-number",
+            "a-comment-alone-in-a-pin-or-a-number",
+            "nothing-in-a-pin-of-two-kinds-or-a-number",
+            "of-python",
+            "of-python-beside-the-kind",
+            "or-a-number",
+            "beside-a-name-like-it",
+            "beside-the-same-number",
+            "beside-a-text-like-it",
+            "worked-out-beside-the-same-number",
+            "read-by-the-kind",
+            "read-by-a-kind-of-the-kind",
+            "an-unknown-key-of-the-name-of-the-kind-of-the-kind",
+            "read-by-a-kind-of-the-kind-with-a-key-of-its-name-in-it",
+            "read-from-under-the-kind",
+            "asked-of-another-model-by-the-kind",
+            "taken-out-of-the-pin",
+            "taken-out-of-the-pin-and-wrong",
+        ],
+    )
+    def test_a_kind_that_the_file_has_for_a_key_stays_whatever_the_plugin_mends_in_the_pin(
+        self, tree: Path, block: dict[str, Any], said: str
+    ) -> None:
+        """No object that the plugin hands on is one of the file's, and few values in it are."""
+        assert self.refused(tree, block, MENDING_PLUGIN) == [said]
+
+    @pytest.mark.parametrize(
+        ("way", "pin"),
+        [
+            ("folded", {"adc": 3}),
+            ("folded", {"adc": None}),
+            ("stated", {"type": "adc", "adc": [3]}),
+            ("renamed", {"type": "pwm", "pwm": 3}),
+            ("renamed", {"type": "pwm", "pwm": [3]}),
+            ("renamed", {"type": "pwm", "pwm": {"channel": 3}}),
+        ],
+        ids=[
+            "a-number-for-short",
+            "a-null-for-short",
+            "an-array",
+            "a-number-under-another-name",
+            "an-array-under-another-name",
+            "an-object-under-another-name",
+        ],
+    )
+    def test_a_key_is_missing_from_the_pin_where_no_pin_is_under_its_kind(
+        self, tree: Path, way: str, pin: dict[str, Any]
+    ) -> None:
+        """What is there is another thing than a pin, or is itself in the pin that lacks the key."""
+        said = self.refused(tree, {way: pin}, MENDING_PLUGIN)
+        assert said == [f"{way}.channel: Field required"], said
+
+    def test_a_rule_over_a_pin_is_told_of_the_pin_where_no_pin_is_under_its_kind(
+        self, tree: Path
+    ) -> None:
+        """As a key is that the pin lacks."""
+        said = self.refused(tree, {"or_spare": {"spare": "AN3"}}, MENDING_PLUGIN)
+        assert said == [
+            'or_spare: a spare channel has no pin (got: {"type": "spare", "channel": 3})'
+        ], said
+
+    def test_a_block_is_told_as_the_file_has_it_whatever_the_plugin_puts_into_it(
+        self, tree: Path
+    ) -> None:
+        """Such as an object that is not to be compared with what the file has there."""
+        block = {
+            "listed_in_place": {"type": "adc", "adc": [3]},
+            "flat_in_place": {"type": "adc", "adc": {"sample_time": 3}},
+        }
+        said = self.refused(tree, block, MENDING_PLUGIN)
+        assert said == [
+            "flat_in_place.adc.channel: Field required",
+            "listed_in_place.channel: Field required",
+        ]
+
+    @pytest.mark.parametrize(
+        ("way", "pin"),
+        [
+            ("stated", {"type": "adc", "adc": {"channel": 3}}),
+            ("stated", {"type": "ADC", "adc": {"channel": 3}}),
+            ("stated", {"kind": "ADC", "adc": {"channel": 3}}),
+            ("inferred", {"adc": {"channel": 3}}),
+            ("inferred_and_mended", {"adc": [3]}),
+            ("inferred_and_mended", {"adc": {"adc": 3}}),
+            ("inferred", {"name": "fan"}),
+            ("inferred_as_python", {"adc": {"channel": 3}}),
+            ("by_a_function", {"adc": {"channel": 3}}),
+        ],
+        ids=[
+            "by-its-name",
+            "by-a-name-that-is-mended",
+            "by-the-name-of-the-key-in-the-code",
+            "by-the-key-that-is-named-like-it",
+            "by-that-key-in-a-copy",
+            "by-that-key-with-another-in-it",
+            "for-want-of-that-key",
+            "by-that-key-of-an-object-of-python",
+            "to-a-function",
+        ],
+    )
+    def test_a_kind_that_a_pin_has_is_no_key_whatever_the_plugin_mends_in_the_pin(
+        self, tree: Path, way: str, pin: dict[str, Any]
+    ) -> None:
+        """What lacks a key is the pin, and not what its ``adc`` holds."""
+        said = self.refused(tree, {way: pin}, MENDING_PLUGIN)
+        assert said == [f"{way}.channel: Field required"], said
+
+    def test_a_key_that_the_plugin_renames_is_one_of_the_pin_that_it_is_in(
+        self, tree: Path
+    ) -> None:
+        """The file has neither the key by that name nor one named like the kind."""
+        pin = {"channel": 3, "duty-cycle": "X"}
+        said = self.refused(tree, {"inferred_and_mended": pin}, MENDING_PLUGIN)
+        assert said == [f'inferred_and_mended.duty_cycle: {NO_WHOLE_NUMBER} (got: "x")'], said
+
+    def test_a_key_that_the_plugin_renames_is_none_of_a_text_that_it_has_left(
+        self, tree: Path
+    ) -> None:
+        """Under the name of the kind, whose model refuses that as a key it does not know."""
+        pin = {"type": "pwm", "channel": 3, "pwm": "fast", "duty-cycle": "X"}
+        said = self.refused(tree, {"stated": pin}, MENDING_PLUGIN)
+        assert said == [
+            f'stated.duty_cycle: {NO_WHOLE_NUMBER} (got: "x")',
+            'stated.pwm: Extra inputs are not permitted (got: "fast")',
+        ], said
+
+    def test_a_key_that_is_the_kind_as_well_is_there_once(self, tree: Path) -> None:
+        """The plugin has the kind from the key, so that both are on the way to what is under it."""
+        pin = {"channel": 3, "adc": {"channel": "big"}}
+        said = self.refused(tree, {"inferred": pin}, MENDING_PLUGIN)
+        assert said == [f'inferred.adc.channel: {NO_WHOLE_NUMBER} (got: "big")'], said
+
+    @pytest.mark.parametrize(
+        ("way", "pin", "said"),
+        [
+            ("stated", {"type": "ADC", "channel": "X"}, f'{NO_WHOLE_NUMBER} (got: "x")'),
+            (
+                "stated",
+                {"type": "adc", "channel": "99 us"},
+                "Input should be less than or equal to 15 (got: 99)",
+            ),
+            ("by_a_function", {"channel": "X"}, f'{NO_WHOLE_NUMBER} (got: "x")'),
+        ],
+        ids=["stated", "a-number-in-a-text", "by-a-function"],
+    )
+    def test_a_key_at_both_places_is_the_one_of_a_pin_that_has_its_kind(
+        self, tree: Path, way: str, pin: dict[str, Any], said: str
+    ) -> None:
+        """Where the plugin has mended the value, so that it is at neither. There is a number at the
+        other."""
+        told = self.refused(tree, {way: {**pin, "adc": {"channel": 3}}}, MENDING_PLUGIN)
+        assert told == [f"{way}.channel: {said}"], told
+
+    @pytest.mark.parametrize(
+        ("own", "other", "said"),
+        [
+            ("2.5 us", 1.5, [f"{NO_FRACTION} (got: 2.5)", f"{NO_FRACTION} (got: 1.5)"]),
+            (
+                {"least": 3, "comment": "free"},
+                "AN3",
+                [
+                    'Input should be a valid integer (got: {"least": 3})',
+                    f'{NO_WHOLE_NUMBER} (got: "an3")',
+                ],
+            ),
+        ],
+        ids=["a-fraction-in-a-text", "an-object-with-a-comment"],
+    )
+    def test_a_key_that_is_wrong_at_both_places_is_refused_at_each(
+        self, tree: Path, own: Any, other: Any, said: list[str]
+    ) -> None:
+        """The first is the pin's own, which the plugin has mended, so that the file has it at
+        neither."""
+        pin = {"type": "adc", "channel": own, "adc": {"channel": other}}
+        told = self.refused(tree, {"stated": pin}, MENDING_PLUGIN)
+        assert told == [f"stated.channel: {said[0]}", f"stated.adc.channel: {said[1]}"], told
+
+    @pytest.mark.parametrize("kind", ["adc", "pwm"])
+    @pytest.mark.parametrize(
+        ("held", "said"),
+        [
+            ({"channel": "X"}, f'asked.adc.channel: {NO_WHOLE_NUMBER} (got: "x")'),
+            ({}, "asked.adc.channel: Field required"),
+            (
+                {"type": "FAST", "channel": 3},
+                'asked.adc: an old adc is slow (got: {"type": "fast", "channel": 3})',
+            ),
+            ([3], "asked.adc: Input should be an object (got: [3])"),
+            ("X", 'asked.adc: Input should be an object (got: "x")'),
+            ("2000 us", "asked.adc: Input should be an object (got: 2000)"),
+            ("2.5 us", "asked.adc: Input should be an object (got: 2.5)"),
+            ("none", "asked.adc: Input should be an object (got: null)"),
+        ],
+        ids=["wrong", "missing", "rule", "list", "text", "number", "fraction", "null"],
+    )
+    def test_a_key_that_another_model_refuses_is_no_kind_of_a_pin_that_states_one(
+        self, tree: Path, held: Any, said: str, kind: str
+    ) -> None:
+        """The plugin asks that model about the pin that it has mended."""
+        block = {"asked": {"type": kind, "adc": held}}
+        assert self.refused(tree, block, MENDING_PLUGIN) == [said]
+
+    def test_a_value_of_two_places_is_refused_where_the_file_has_one_like_it(
+        self, tree: Path
+    ) -> None:
+        """The plugin has mended the text, so that it is at neither. The pin has a number there."""
+        pin = {"type": "adc", "channel": 3, "adc": {"channel": "X"}}
+        said = self.refused(tree, {"asked": pin}, MENDING_PLUGIN)
+        assert said == [f'asked.adc.channel: {NO_WHOLE_NUMBER} (got: "x")'], said
+
+    @pytest.mark.parametrize(
+        ("adc", "also"),
+        [
+            (3, []),
+            ({"channel": "AN3"}, [f'adc.channel: {NO_WHOLE_NUMBER} (got: "AN3")']),
+            ({"channel": True}, []),
+        ],
+        ids=["beside-a-number", "and-a-text-in-the-other-place", "and-a-truth-in-the-other-place"],
+    )
+    @pytest.mark.parametrize("way", ["inferred_from_one", "or_a_number_or_from_one"])
+    def test_a_number_that_the_plugin_works_out_is_refused_where_the_file_has_one(
+        self, tree: Path, way: str, adc: Any, also: list[str]
+    ) -> None:
+        """Which is under neither. The pin has its kind from its ``adc``, and a channel beside."""
+        said = self.refused(tree, {way: {"adc": adc, "channel": 99}}, MENDING_PLUGIN)
+        refused = "channel: Input should be less than or equal to 15 (got: 98)"
+        assert said == [f"{way}.{line}" for line in (refused, *also)], said
+
+    @pytest.mark.parametrize(
+        ("own", "held", "said"),
+        [
+            ("Y", "X", f'{NO_WHOLE_NUMBER} (got: "x")'),
+            (
+                1.5,
+                "2.5 us",
+                "Input should be a valid integer, got a number with a fractional part (got: 2.5)",
+            ),
+        ],
+        ids=["of-the-same-sort", "of-the-sort-that-is-refused"],
+    )
+    def test_a_kind_is_a_key_where_the_pin_lacks_what_comes_after_it(
+        self, tree: Path, own: Any, held: Any, said: str
+    ) -> None:
+        """It has a ``channel`` as the ``input`` of its ``adc`` does, but no ``input``."""
+        pin = {"type": "adc", "channel": own, "adc": {"channel": 3, "input": {"channel": held}}}
+        assert self.refused(tree, {"asked": pin}, MENDING_PLUGIN) == [
+            f"asked.adc.input.channel: {said}"
+        ]
+
+    @pytest.mark.parametrize(
+        ("block", "said"),
+        [
+            (
+                {"or_nets": [{"adc": {"channel": 3, "gain": 0}, "gain": 0}]},
+                [
+                    "or_nets[0].type: Field required",
+                    "or_nets[0].adc.gain: Input should be greater than or equal to 1 (got: 0)",
+                ],
+            ),
+            (
+                {"nested": {"gain": 0, "group": {"pins": [{"rc": {"gain": 0}}]}}},
+                [
+                    "nested.group.pins[0].rc.gain: Input should be greater than or equal to 1 "
+                    "(got: 0)",
+                ],
+            ),
+        ],
+        ids=["of-one-of-two-types", "of-a-pin-in-a-pin"],
+    )
+    def test_a_value_that_is_at_two_places_is_refused_at_its_own(
+        self, tree: Path, block: dict[str, Any], said: list[str]
+    ) -> None:
+        """python has every small number once, so that the two are the same to it."""
+        assert self.refused(tree, block, MENDING_PLUGIN) == said
+
+    def test_a_key_of_a_type_among_several_is_no_kind_of_a_pin_that_states_one(
+        self, tree: Path
+    ) -> None:
+        """The ``adc`` is a key of a net, which the pin may be as well: where the refused value is
+        tells the two apart."""
+        pin = {"type": "adc", "channel": "large", "adc": {"channel": "big"}}
+        said = self.refused(tree, {"or_nets": [pin]}, MENDING_PLUGIN)
+        assert said == [
+            f'or_nets[0].channel: {NO_WHOLE_NUMBER} (got: "large")',
+            f'or_nets[0].adc.channel: {NO_WHOLE_NUMBER} (got: "big")',
+            "or_nets[0].adc.gain: Field required",
+            'or_nets[0].type: Extra inputs are not permitted (got: "adc")',
+            'or_nets[0].channel: Extra inputs are not permitted (got: "large")',
+        ], said
+
+    def test_a_pin_deep_in_pins_under_their_kinds_is_found_without_trying_every_way(
+        self, tree: Path
+    ) -> None:
+        """Each of the pins may be read as what its key holds and as itself, and twenty of them in
+        a million ways."""
+        pin: dict[str, Any] = {"rc": {"gain": 0}}
+        for _ in range(20):
+            pin = {"group": {"pins": [pin]}}
+        start = time.process_time()
+        said = self.refused(tree, {"nested": pin}, MENDING_PLUGIN)
+        elapsed = time.process_time() - start
+        assert said == [
+            f"nested{'.group.pins[0]' * 20}.rc.gain: "
+            "Input should be greater than or equal to 1 (got: 0)"
+        ], said
+        assert elapsed < 2.0, f"the place took {elapsed:.1f} s"
+
+    @pytest.mark.parametrize(
+        ("key", "size", "beside", "said"),
+        [
+            ("or_a_board", "big", "big", f'{NO_WHOLE_NUMBER} (got: "big")'),
+            ("or_a_board", {"bits": 1}, {}, 'Input should be a valid integer (got: {"bits": 1})'),
+            ("or_a_board", [3], [3], "Input should be a valid integer (got: [3])"),
+            ("or_a_copied_board", [3, 1], [1, 1], "Input should be a valid integer (got: [3, 1])"),
+            ("or_a_copied_board", [3], [3, 1], "Input should be a valid integer (got: [3])"),
+        ],
+        ids=["the-same", "an-empty-one", "the-same-list", "another-list", "a-longer-list"],
+    )
+    def test_a_key_that_a_validator_refuses_is_told_from_one_beside_it(
+        self, tree: Path, key: str, size: Any, beside: Any, said: str
+    ) -> None:
+        """The ``size`` of the ``adc`` on a board is refused for what it is, and that of the board
+        for being there. A pin of the kind ``adc`` has its size where that is."""
+        assert self.refused(tree, {key: {"adc": {"size": size}, "size": beside}}) == [
+            f"{key}.adc.size: {said}",
+            f"{key}.size: Extra inputs are not permitted (got: {json.dumps(beside)})",
+        ]
+
+    def test_an_object_of_python_made_of_a_pin_is_refused_where_the_pin_is(
+        self, tree: Path
+    ) -> None:
+        """Which is no value of a file, and so none that is under a key of the pin."""
+        said = self.refused(tree, {"read_as_python": {"type": "adc", "adc": 3}})
+        assert said == [
+            "read_as_python: Input should be an object (got: \"namespace(type='adc', adc=3)\")"
+        ], said
+
+    @pytest.mark.parametrize(
+        ("limit", "said"),
+        [
+            ({"low": 3}, "or_range.type: Field required"),
+            ({"type": "int", "low": "big"}, f'or_range.low: {NO_WHOLE_NUMBER} (got: "big")'),
+        ],
+        ids=["of-none", "of-one"],
+    )
+    def test_a_kind_named_like_a_plain_type_is_not_that_type(
+        self, tree: Path, limit: dict[str, Any], said: str
+    ) -> None:
+        """Which the value may be of as well. That an object is no number goes without saying, where
+        something in it is refused."""
+        assert self.refused(tree, {"or_range": limit}) == [said]
+
+    @pytest.mark.parametrize("kind", ["adc", "pwm"])
+    @pytest.mark.parametrize(
+        "held",
+        [3, {"size": 1}, {"size": 2.5}],
+        ids=["a-number", "a-size-of-its-own", "a-fraction-of-its-own"],
+    )
+    @pytest.mark.parametrize(
+        ("bits", "said"),
+        [
+            ("big", f'{NO_WHOLE_NUMBER} (got: "big")'),
+            ("b", f'{NO_WHOLE_NUMBER} (got: "b")'),
+            (1.5, f"{NO_FRACTION} (got: 1.5)"),
+            (None, "Input should be a valid integer (got: null)"),
+            ([8], "Input should be a valid integer (got: [8])"),
+            ({"low": 8}, 'Input should be a valid integer (got: {"low": 8})'),
+        ],
+        ids=["a-text", "a-letter", "a-fraction", "a-null", "an-array", "an-object"],
+    )
+    def test_a_value_that_the_file_has_under_another_name_is_refused_in_the_object_it_is_in(
+        self, tree: Path, kind: str, held: Any, bits: Any, said: str
+    ) -> None:
+        """The plugin reads ``bits`` as the size, whatever the key holds that is named like the
+        kind. An ``adc`` has such a key, and a ``pwm`` is refused it, as one that it does not
+        know."""
+        told = self.refused(tree, {"or_of_bits": {"type": kind, kind: held, "bits": bits}})
+        assert f"or_of_bits.size: {said}" in told, told
+
+    @pytest.mark.parametrize(
+        ("way", "pin", "said"),
+        [
+            (
+                "or_of_bits",
+                {"adc": "three", "bits": "big"},
+                f'size: {NO_WHOLE_NUMBER} (got: "big")',
+            ),
+            ("or_of_bits_in_place", {"adc": 3, "bits": 1.5}, f"size: {NO_FRACTION} (got: 1.5)"),
+            (
+                "or_a_number_or_of_bits",
+                {"adc": "three", "bits": 1.5},
+                f"size: {NO_FRACTION} (got: 1.5)",
+            ),
+            (
+                "kinds_in_a_kind_of_bits",
+                {"mode": "fast", "adc": 3, "bits": 1.5},
+                f"size: {NO_FRACTION} (got: 1.5)",
+            ),
+            (
+                "kinds_in_a_kind_of_bits",
+                {"mode": "fast", "adc": {"size": 3}, "bits": 1.5},
+                f"size: {NO_FRACTION} (got: 1.5)",
+            ),
+        ],
+        ids=[
+            "beside-a-text",
+            "in-place",
+            "of-a-pin-or-a-number",
+            "of-a-kind-of-a-kind",
+            "of-a-kind-of-a-kind-beside-a-size",
+        ],
+    )
+    def test_a_key_that_the_plugin_gives_another_name_is_one_of_the_pin(
+        self, tree: Path, way: str, pin: dict[str, Any], said: str
+    ) -> None:
+        """Whatever the key holds that is named like the kind."""
+        told = self.refused(tree, {way: {"type": "adc", **pin}})
+        assert told[-1] == f"{way}.{said}", told
+
+    @pytest.mark.parametrize(
+        ("pin", "said"),
+        [
+            (
+                {"size": 2, "mux": {"pwm": {"bits": "big"}}},
+                [f'mux.mux.pwm.size: {NO_WHOLE_NUMBER} (got: "big")'],
+            ),
+            (
+                {"size": 2, "mux": {"mux": {"bits": 1.5}}},
+                [f"mux.mux.mux.size: {NO_FRACTION} (got: 1.5)"],
+            ),
+            (
+                {"size": "large", "mux": {"pwm": {"bits": "big"}}},
+                [
+                    f'mux.size: {NO_WHOLE_NUMBER} (got: "large")',
+                    f'mux.mux.pwm.size: {NO_WHOLE_NUMBER} (got: "big")',
+                ],
+            ),
+        ],
+        ids=["of-another-kind", "of-the-same-kind", "both-wrong"],
+    )
+    def test_a_key_that_the_plugin_gives_another_name_is_one_of_the_pin_in_a_pin(
+        self, tree: Path, pin: dict[str, Any], said: list[str]
+    ) -> None:
+        """Each of the two is under its kind, and the first has a key by the new name."""
+        told = self.refused(tree, {"muxes": {"mux": pin}})
+        assert told == [f"muxes.{line}" for line in said], told
+
+    def test_a_key_is_missing_from_the_pin_in_a_pin_that_has_one_which_the_plugin_leaves_out(
+        self, tree: Path
+    ) -> None:
+        """And not from the object round it, which has nothing that is not in the pin refused."""
+        noted = {"note": "spare", "mux": {"pwm": {"size": 1}}}
+        said = self.refused(tree, {"muxes": {"mux": {"size": 2, "mux": {"mux": noted}}}})
+        assert said == ["muxes.mux.mux.mux.size: Field required"], said
+
+    @pytest.mark.parametrize(
+        "beside",
+        [{}, {"odd": 1}, {"note": "spare"}],
+        ids=["alone", "beside-an-unknown-key", "beside-one-that-the-plugin-leaves-out"],
+    )
+    @pytest.mark.parametrize(
+        ("held", "at"),
+        [("3.9", "gpio"), ([3, 9], "gpio.bit"), ({"gpio": 3, "bit": 10}, "gpio.bit"), (39, "gpio")],
+        ids=["a-text", "an-array", "an-object", "a-number"],
+    )
+    def test_a_key_that_the_plugin_makes_is_told_where_the_file_has_what_it_is_made_of(
+        self, tree: Path, held: Any, at: str, beside: dict[str, Any]
+    ) -> None:
+        """Which is the key that is named like the kind."""
+        said = self.refused(tree, {"gpios": {"type": "gpio", "gpio": held, **beside}})
+        odd = ["gpios.odd: Extra inputs are not permitted (got: 1)"] if "odd" in beside else []
+        most = f"gpios.{at}: Input should be less than or equal to 7 (got: 9)"
+        assert said == [most, *odd], said
+
+    def test_a_key_that_the_plugin_makes_is_one_of_the_pin_where_its_kind_is_no_key(
+        self, tree: Path
+    ) -> None:
+        """The model of a ``pwm`` knows none of that name, and refuses the one that is there."""
+        said = self.refused(tree, {"gpios": {"type": "pwm", "size": 1, "gpio": 39, "pwm": 1}})
+        assert said == [
+            f"gpios.{key}: Extra inputs are not permitted (got: {held})"
+            for key, held in [("gpio", 3), ("pwm", 1), ("bit", 9)]
+        ], said
+
+    @pytest.mark.parametrize("way", ["banks", "or_a_bank"])
+    @pytest.mark.parametrize(
+        ("pin", "at"),
+        [
+            ({"widths": [1, "x"]}, "sizes[1]"),
+            ({"size": "x"}, "sizes[0]"),
+            ({"spans": [1, "x"]}, "ranges.Ranges[1]"),
+            ({"ratios": [1, "x"]}, "gains[1]"),
+        ],
+        ids=["renamed", "made-of-one", "of-one-of-several-types", "of-one-of-several-kinds"],
+    )
+    def test_an_array_that_the_file_has_not_keeps_its_indexes(
+        self, tree: Path, pin: dict[str, Any], at: str, way: str
+    ) -> None:
+        """They are none of the keys of the object that lacks it."""
+        said = self.refused(tree, {way: {"type": "bank", "name": "a", **pin}})
+        assert said == [f'{way}.{at}: {NO_WHOLE_NUMBER} (got: "x")'], said
+
+    @pytest.mark.parametrize(
+        ("block", "at"),
+        [
+            ({"banks": {"type": "bank", "sizes": {"low": 1, "high": "x"}}}, "banks.sizes.high"),
+            ({"or_one": {"low": 1, "high": "x"}}, "or_one.high"),
+            ({"or_ranges": {"low": 1, "high": "x"}}, "or_ranges.Ranges.high"),
+            ({"or_ranges_or_sizes": {"low": 1, "high": "x"}}, "or_ranges_or_sizes.Ranges.high"),
+        ],
+        ids=[
+            "in-a-pin",
+            "that-is-of-one-of-several-kinds",
+            "that-is-of-one-of-several-types",
+            "that-is-of-one-of-several-types-again",
+        ],
+    )
+    def test_an_object_that_the_plugin_reads_as_an_array_is_refused_at_its_key(
+        self, tree: Path, block: dict[str, Any], at: str
+    ) -> None:
+        assert self.refused(tree, block) == [f'{at}: {NO_WHOLE_NUMBER} (got: "x")']
+
+    def test_an_index_is_none_of_the_types_that_a_value_may_be_of(self, tree: Path) -> None:
+        """Where one of them is one of several again, whose names may come at that step too."""
+        said = self.refused(tree, {"or_ranges_or_sizes": [{"size": 1}, {"size": "x"}]})
+        assert said == [
+            'or_ranges_or_sizes.Ranges[0]: Input should be a valid integer (got: {"size": 1})',
+            'or_ranges_or_sizes.Ranges[1]: Input should be a valid integer (got: {"size": "x"})',
+            f'or_ranges_or_sizes[1].size: {NO_WHOLE_NUMBER} (got: "x")',
+        ], said
+
+    @pytest.mark.parametrize(
+        ("block", "said"),
+        [
+            ({"or_of_a_size": {"adc": 1.5}}, f"or_of_a_size.adc: {NO_FRACTION} (got: 1.5)"),
+            ({"or_of_bytes": {"pwm": 1.3}}, f"or_of_bytes.pwm: {NO_FRACTION} (got: 10.4)"),
+            (
+                {"or_of_bytes": {"type": "pwm", "pwm": 1.3}},
+                f"or_of_bytes.pwm: {NO_FRACTION} (got: 10.4)",
+            ),
+            (
+                {"folded_in_bytes": {"adc": {"adc": 1, "size": 1.3}}},
+                f"folded_in_bytes.adc.size: {NO_FRACTION} (got: 10.4)",
+            ),
+            (
+                {"wide_or_not": {"type": "wide", "wide": {"type": "wide", "wide": {}, "size": 3}}},
+                "wide_or_not.wide.size: Field required",
+            ),
+        ],
+        ids=[
+            "the-value-itself",
+            "the-value-worked-out",
+            "the-value-worked-out-beside-its-kind",
+            "a-key-worked-out",
+            "a-key-of-a-path",
+        ],
+    )
+    def test_a_key_that_is_named_like_the_kind_stays_where_a_number_is_in_question(
+        self, tree: Path, block: dict[str, Any], said: str
+    ) -> None:
+        assert self.refused(tree, block) == [said]
+
+    @pytest.mark.parametrize("way", ["chained", "chained_and_copied"])
+    def test_two_pins_of_one_kind_one_in_the_other_are_refused_each_for_itself(
+        self, tree: Path, way: str
+    ) -> None:
+        """For the same number, which python has once, a copy of it included."""
+        pin = {"type": "chain", "size": 0, "chain": {"type": "chain", "size": 0}}
+        said = self.refused(tree, {way: pin})
+        refused = "Input should be greater than or equal to 1 (got: 0)"
+        assert said == [f"{way}.size: {refused}", f"{way}.chain.size: {refused}"], said
+
+    @pytest.mark.parametrize(
+        ("block", "said"),
+        [
+            (
+                {"models": {"type": "wide", "wide": {}, "size": 3}},
+                "models.size: Field required",
+            ),
+            (
+                {"or_wide": {"wide": {"size": {"adc": 1}}}},
+                "or_wide.size.bits: Field required",
+            ),
+        ],
+        ids=["of-the-file", "that-the-plugin-made"],
+    )
+    def test_a_key_that_is_read_along_a_path_is_missing_from_the_pin(
+        self, tree: Path, block: dict[str, Any], said: str
+    ) -> None:
+        """And not from what is under the key that is named like its kind."""
+        assert self.refused(tree, block) == [said]
+
+    @pytest.mark.parametrize(
+        ("way", "pin", "said"),
+        [
+            (
+                "folded_and_copied",
+                {"group": {"folded": {"pwm": RIGHT}}},
+                "group.below: Field required",
+            ),
+            (
+                "folded_and_copied",
+                {"adc": {"adc": [3], "size": 1}},
+                "adc.adc: Input should be a valid integer (got: [3])",
+            ),
+            (
+                "flat",
+                {"type": "adc", "adc": {"adc": {}, "size": 1}},
+                "adc.adc: Input should be a valid integer (got: {})",
+            ),
+            (
+                "flat",
+                {"type": "adc", "adc": {"adc": [3], "size": 1}},
+                "adc.adc: Input should be a valid integer (got: [3])",
+            ),
+        ],
+        ids=[
+            "that-lacks-a-key",
+            "with-an-array-in-it",
+            "with-an-object-in-it-beside-its-kind",
+            "with-an-array-in-it-beside-its-kind",
+        ],
+    )
+    def test_a_kind_that_the_file_has_for_a_key_stays_where_the_plugin_copies_the_pin(
+        self, tree: Path, way: str, pin: dict[str, Any], said: str
+    ) -> None:
+        """What is refused is an object the plugin made of what is in the copy, or a part of one."""
+        told = self.refused(tree, {way: pin})
+        assert told[0] == f"{way}.{said}", told
+
+    def test_what_is_missing_from_a_pin_in_pins_is_missing_where_that_one_is(
+        self, tree: Path
+    ) -> None:
+        """Each is under its kind in the one before, and the last is empty."""
+        pin: dict[str, Any] = {"link": {"link": {"pwm": {}}}}
+        assert self.refused(tree, {"links": pin}) == ["links.link.link.pwm.size: Field required"]
+
+    def test_a_kind_is_a_key_in_a_pin_of_which_it_is_none(self, tree: Path) -> None:
+        """Of the two kinds on the way, the file has the second for a key."""
+        said = self.refused(
+            tree, {"models": {"type": "group", "below": [], "folded": {"pwm": {"size": "big"}}}}
+        )
+        assert said == [f'models.folded.pwm.size: {NO_WHOLE_NUMBER} (got: "big")'], said
+
+    @pytest.mark.parametrize("way", ["models", "or_a_number"])
+    def test_a_value_that_is_under_a_key_named_like_the_kind_as_well_changes_nothing(
+        self, tree: Path, way: str
+    ) -> None:
+        """python has every text of one letter once, so that the two are the same to it."""
+        said = self.refused(tree, {way: {"type": "adc", "adc": {"size": "b"}, "size": "b"}})
+        assert said == [
+            f'{way}.adc: Input should be a valid integer (got: {{"size": "b"}})',
+            f'{way}.size: {NO_WHOLE_NUMBER} (got: "b")',
+        ], said
+
+    def test_a_key_named_like_a_kind_of_ddd_s_stays(self, tree: Path) -> None:
+        """An ``axis`` the block does not have, and its default is refused: the kinds of DDD's own
+        formats are none of a plugin's."""
+        assert self.refused(tree, {"sized": {}}) == ["sized.axis.size: Field required"]
+
+    def test_a_kind_goes_where_two_types_are_called_alike(self, tree: Path) -> None:
+        """One pin, or three and more: pydantic calls both types a list of the same kinds, and what
+        both refuse is told once."""
+        said = self.refused(tree, {"any_but_two": [ADC]})
+        assert said == [
+            'any_but_two[0].adc: Input should be a whole number (got: "three")',
+            'any_but_two[0].size: Input should be a whole number (got: "big")',
+        ], said
+
+    @pytest.mark.parametrize(
+        ("pin", "said"),
+        [
+            (
+                {"adc": {"size": "big"}},
+                [
+                    "new_or_old.Rack.pins[0].type: Field required",
+                    f'new_or_old.Rack.pins[0].adc.size: {NO_WHOLE_NUMBER} (got: "big")',
+                ],
+            ),
+            (
+                {"type": "adc", "adc": 3, "size": "big"},
+                [
+                    f'new_or_old.Rack.pins[0].size: {NO_WHOLE_NUMBER} (got: "big")',
+                    "new_or_old.Rack.pins[0].adc: Input should be an object (got: 3)",
+                    'new_or_old.Rack.pins[0].type: Extra inputs are not permitted (got: "adc")',
+                    'new_or_old.Rack.pins[0].size: Extra inputs are not permitted (got: "big")',
+                ],
+            ),
+        ],
+        ids=["a-key", "a-kind"],
+    )
+    def test_a_step_that_may_be_a_key_is_one_where_the_file_has_what_is_refused_under_it(
+        self, tree: Path, pin: dict[str, Any], said: list[str]
+    ) -> None:
+        """Of two classes of one name, ``adc`` is a key in the one and a kind in the other, and
+        pydantic's words for both are the same."""
+        assert self.refused(tree, {"new_or_old": {"pins": [pin]}}) == said
+
+    def test_a_key_of_one_type_is_no_kind_of_another(self, tree: Path) -> None:
+        """The ``adc`` on a board, where there may be a pin of that kind, with one ``null`` under it
+        and one beside it, which are the same to python."""
+        said = self.refused(tree, {"or_the_board": {"adc": {"size": None}, "size": None}})
+        assert said == [
+            "or_the_board.type: Field required",
+            "or_the_board.Board.adc.size: Input should be a valid integer (got: null)",
+            "or_the_board.Board.size: Extra inputs are not permitted (got: null)",
+        ], said
+
+    def test_a_key_that_is_missing_is_no_kind(self, tree: Path) -> None:
+        """An ``adc`` that a named tuple has to have, where there may be a pin of that kind. What
+        is said of it depends on the release of pydantic."""
+        said = self.refused(tree, {"or_channels": [{"pwm": 3}]})
+        assert [line.partition(": ")[0] for line in said] == [
+            "or_channels[0].type",
+            "or_channels[0].adc",
+        ], said
+
+    @pytest.mark.parametrize(
+        ("second", "said"),
+        [
+            (None, "or_several_numbered[1]: Input should be an object (got: null)"),
+            ({"size": 3}, "or_several_numbered[1].type: Field required"),
+        ],
+        ids=["no-object", "one-of-no-kind"],
+    )
+    def test_an_index_is_no_kind_that_is_a_number(self, tree: Path, second: Any, said: str) -> None:
+        """The second of several pins, whose kinds are 1 and 2, where there may be one alone."""
+        pins = [{**RIGHT, "type": 2}, second]
+        assert self.refused(tree, {"or_several_numbered": pins}) == [said]
+
+    @pytest.mark.parametrize("key", ["asked_of_another", "endless"])
+    def test_the_place_that_a_validator_gives_by_another_model_is_kept(
+        self, tree: Path, key: str
+    ) -> None:
+        """The way to what that model refuses is its own, and ``adc`` is a key on it: beside a pin,
+        and a type made round itself, whose schema has no end."""
+        wrong = {"adc": {"size": "big"}}
+        said = self.refused(tree, {key: {**RIGHT, "wires": wrong, "cords": wrong}})
+        assert said == [
+            f'{key}.wires.adc.size: {NO_WHOLE_NUMBER} (got: "big")',
+            f'{key}.cords.adc.size: {NO_WHOLE_NUMBER} (got: "big")',
+        ], said
+
+    def test_a_key_whose_alias_is_its_name_is_followed_once(self, tree: Path) -> None:
+        """As an alias generator leaves a key of one word. Followed by its name and by its alias,
+        the pin under twenty of them is come to a million times."""
+        block: dict[str, Any] = {"type": "pwm", "size": "big"}
+        for _ in range(20):
+            block = {"below": block}
+        start = time.process_time()
+        said = self.refused(tree, block, DEEP_PLUGIN)
+        elapsed = time.process_time() - start
+        assert said == [f'{".".join(["below"] * 20)}.size: {NO_WHOLE_NUMBER} (got: "big")'], said
+        assert elapsed < 2.0, f"the place took {elapsed:.1f} s"
+
+    @pytest.mark.parametrize(
+        ("board", "said"),
+        [
+            (
+                {"adc": {"size": "big"}},
+                'or_boards[0].adc.size: Input should be a whole number (got: "big")',
+            ),
+            (
+                {"adc": {"size": 1}, "pwm": 3},
+                "or_boards[0].pwm: Extra inputs are not permitted (got: 3)",
+            ),
+        ],
+        ids=["one-that-it-has", "one-that-it-has-not"],
+    )
+    def test_a_key_named_like_a_kind_of_another_type_stays(
+        self, tree: Path, board: dict[str, Any], said: str
+    ) -> None:
+        """The key of a board, among pins or boards, that is named like a kind of pin. There are
+        two sorts of board, and what both refuse is told once."""
+        assert self.refused(tree, {"or_boards": [board]}) == [
+            "or_boards[0].type: Field required",
+            said,
+        ]
 
 
 PYTHON_SPELLINGS = (

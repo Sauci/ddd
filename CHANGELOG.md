@@ -3453,7 +3453,9 @@ A build of DDD from its sources, and a release of it:
   axis with no `size`, the missing key is at `definition.size`, where it was `definition.axis.size`,
   and the leftover one is refused as well where it holds an object or an array, which hid it.  An
   `init` written as an object is refused at the `init`, where it was at a key named `bool`, `float`
-  or `str` if it had one.  What a rule of the models refuses is at the key the rule is about, a
+  or `str` if it had one.  What a plugin's model refuses in an object of one of several kinds is at
+  the key of the file, `pin.size`, where the name of the kind stood between, `pin.adc.size`.
+  What a rule of the models refuses is at the key the rule is about, a
   missing one included, and quotes that key: a `unit` beside a string at the `unit`, an enum
   conversion beside a `float32` at the `datatype`, a `datatype` with no `conversion` at the
   `conversion`, where each was at the whole definition or member, a `factor` of zero at the

@@ -135,6 +135,7 @@ MODULES: Final[Mapping[str, str]] = {
     "ddd.models.component": "models",
     "ddd.models.constants": "models",
     "ddd.models.conversion": "models",
+    "ddd.models.kinds": "models",
     "ddd.models.objects": "models",
     "ddd.models.project": "models",
     "ddd.models.rasters": "models",

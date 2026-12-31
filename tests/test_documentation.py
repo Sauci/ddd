@@ -4535,6 +4535,76 @@ class TestTheEntriesOnRefusalsSayWhatARunAnswers:
             "key named `bool`, `float` or `str` if it had one."
         ) in piece_of_the_changelog("* **A refusal of the models is said in DDD's words")
 
+    @pytest.mark.parametrize(
+        ("pin", "said"),
+        [
+            ("Adc | Pwm = Field(discriminator='type')", ["pin.size: Field required"]),
+            (
+                "Adc | Pwm",
+                [
+                    "pin.Adc.size: Field required",
+                    "pin.Pwm.type: Input should be 'pwm' (got: \"adc\")",
+                ],
+            ),
+        ],
+        ids=["told-apart-by-a-key", "told-apart-by-nothing"],
+    )
+    def test_what_a_plugin_refuses_of_an_object_of_a_kind_is_placed_where_the_entry_says(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], pin: str, said: list[str]
+    ) -> None:
+        """A pin of the kind ``adc`` with no ``size``, in a block of a plugin whose model has two
+        kinds of pin. The page on plugins says where to its author, and what is said where nothing
+        tells the two apart."""
+        (tmp_path / "pl.py").write_text(
+            "from typing import Literal\n"
+            "from pydantic import BaseModel, Field\n"
+            "from ddd.plugins import Plugin\n"
+            "class Adc(BaseModel):\n"
+            "    type: Literal['adc']\n"
+            "    size: int\n"
+            "class Pwm(BaseModel):\n"
+            "    type: Literal['pwm']\n"
+            "class Block(BaseModel):\n"
+            f"    pin: {pin}\n"
+            "PLUGIN = Plugin(name='pl', object_model=Block)\n",
+            encoding="utf-8",
+        )
+        definition = {
+            "name": "X",
+            "kind": "measurement",
+            "volatile": False,
+            "datatype": "uint8",
+            "conversion": {},
+            "extensions": {"pl": {"pin": {"type": "adc"}}},
+        }
+        files: dict[str, Any] = {
+            "a": {
+                "component": {
+                    "name": "A",
+                    "interface": [{"scope": "local", "definition": definition}],
+                }
+            },
+            "p": {"project": {"name": "P", "plugins": ["pl.py"], "includes": ["a.ddd.json"]}},
+        }
+        for name, held in files.items():
+            (tmp_path / f"{name}.ddd.json").write_text(json.dumps(held), encoding="utf-8")
+        assert main(["check", str(tmp_path / "p.ddd.json")]) == EXIT_FINDINGS
+        *found, _ = capsys.readouterr().err.splitlines()
+        assert [
+            line.partition(".extensions.pl.")[2].replace("error[schema]: ", "") for line in found
+        ] == said
+        assert (
+            "What a plugin's model refuses in an object of one of several kinds is at the key of "
+            "the file, `pin.size`, where the name of the kind stood between, `pin.adc.size`."
+        ) in piece_of_the_changelog("* **A refusal of the models is said in DDD's words")
+        assert (
+            "Where a model takes an object of one of several kinds, a discriminated union, "
+            "pydantic's own location holds the name of the kind as well, ``pin.adc.size``, and the "
+            "finding is at the key of the file, ``pin.size``. Of a union whose types nothing tells "
+            "apart, ``Adc | Pwm``, the name of the class stays, to say which of them wants what: "
+            "``pin.Adc.size`` and ``pin.Pwm.type``."
+        ) in flattened(PAGES["docs/plugins.rst"])
+
     def test_what_a_rule_refuses_is_placed_where_the_entry_says(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:

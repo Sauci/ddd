@@ -11,14 +11,28 @@ import sys
 import time
 from collections import OrderedDict
 from collections.abc import Sequence
+from copy import deepcopy
 from fractions import Fraction
 from math import inf, ulp
 from pathlib import Path
-from typing import Any, ClassVar, Final
+from typing import Annotated, Any, ClassVar, Final, Literal, TypedDict
 
 import jsonschema
 import pytest
-from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic import (
+    AfterValidator,
+    AliasPath,
+    BaseModel,
+    BeforeValidator,
+    Discriminator,
+    Field,
+    PlainValidator,
+    RootModel,
+    Tag,
+    TypeAdapter,
+    ValidationError,
+    create_model,
+)
 from pydantic_core import PydanticCustomError
 
 from conftest import (
@@ -77,6 +91,8 @@ from ddd.models import (
 )
 from ddd.models import component as component_module
 from ddd.models import conversion as conversion_module
+from ddd.models import kinds as kinds_module
+from ddd.models import refusals as refusals_module
 from ddd.models.common import (
     MAX_VALUE_DEPTH,
     InitProblem,
@@ -85,8 +101,9 @@ from ddd.models.common import (
     nested_deeper_than,
 )
 from ddd.models.conversion import TAIL_ULPS, is_above, is_below, reads_outside
+from ddd.models.kinds import Kind, Tried, Way, with_kinds
 from ddd.models.objects import InitElement, InitValue
-from ddd.models.refusals import TOO_LARGE, _meaningful, refusals, written
+from ddd.models.refusals import TOO_LARGE, Place, _meaningful, refusals, written
 from ddd.models.reserved import C11_HEADER_NAMES, C11_LIBRARY_NAMES, reserved_by_c
 from ddd.value_identity import same_value
 
@@ -3834,6 +3851,775 @@ class TestWhichOfTwoRefusalsStands:
             ],
         )
         assert refusals(error, document) == [(("x", "axis"), "Field required")]
+
+
+class Adc(BaseModel):
+    type: Literal["adc"]
+    size: int
+
+
+class Pwm(BaseModel):
+    type: Literal["pwm"]
+
+
+type Pin = Annotated[Adc | Pwm, Field(discriminator="type")]
+
+
+class Wires(TypedDict):
+    pin: Pin
+
+
+class Socket(BaseModel):
+    held: int | Wires
+
+
+class Unbound:
+    """What stands for something there is only at times, as a framework has it for a request."""
+
+    @property
+    def __class__(self) -> type:
+        raise RuntimeError("there is no request")
+
+
+class Rows:
+    """An array of a library's, which answers neither yes nor no when it is compared."""
+
+    def __eq__(self, other: object) -> bool:
+        raise ValueError("equal in some places")
+
+    def __repr__(self) -> str:
+        return "rows"
+
+
+class Lead(BaseModel):
+    type: Literal["lead"]
+    lead: Any
+    size: int
+
+
+class Short(BaseModel):
+    """A pin that has a short form, under the name of its kind, which the plugin takes apart."""
+
+    type: Literal["short"]
+    held: Literal["right"]
+    label: str = ""
+    pull: Any = 0
+
+
+class Kept(Short):
+    """One whose model keeps the short form beside what the plugin has made of it."""
+
+    short: Any
+
+
+FORMS: Final = [(Short, "stated"), (Short, ""), (Kept, "stated"), (Kept, "")]
+"""How a plugin reads a pin that has a short form, and how the document writes it."""
+
+OF_FORMS: Final = ["taken-away", "taken-away-by-its-key", "kept", "kept-by-its-key"]
+
+ONE_OF_EACH_SORT: Final = {
+    "label": "fan 2",
+    "pull": None,
+    "note": 1,
+    "on": True,
+    "taps": [4],
+    "span": {"low": 0},
+}
+"""What a pin has beside its short form, of which its model knows the first two."""
+
+
+class Low(BaseModel):
+    type: Literal["low"]
+    size: int = Field(le=15, strict=True)
+    other: Any = None
+
+
+class Strict(BaseModel, extra="forbid"):
+    type: Literal["strict"]
+    width: int = 0
+    size: int = Field(le=15, strict=True)
+
+
+class Nest(BaseModel):
+    """A nest holds another one under the name of its kind."""
+
+    type: Literal["nest"]
+    nest: InANest = None
+    size: int = 0
+
+
+type InANest = Annotated[Nest | Pwm, Field(discriminator="type")] | None
+
+
+class Board(BaseModel):
+    type: Literal["board"]
+    pin: Pin
+
+
+class Case(BaseModel):
+    """A case holds another one, by which it is known to be a case, or some numbers."""
+
+    size: int = Field(le=15)
+    case: InACase
+    known: bool
+
+
+type InACase = Annotated[
+    Annotated[Case, BeforeValidator(lambda case: {**case, "known": True}), Tag("case")]
+    | Annotated[dict[str, int], Tag("numbers")],
+    Discriminator(lambda held: "case" if "case" in held else "numbers"),
+]
+
+
+class Lid(BaseModel):
+    type: Literal["lid"]
+    size: int = Field(le=15)
+
+
+class Tray(BaseModel):
+    """A tray holds others, and lids, under the name of its kind."""
+
+    type: Literal["tray"]
+    size: int = Field(le=15)
+    tray: list[InATray]
+
+
+def in_bits(pin: Any) -> Any:
+    """Each is written under its kind, and may have its size in bytes."""
+    ((kind, held),) = pin.items()
+    keys = dict(held)
+    return {"type": kind, "size": 8 * keys.pop("bytes", 1), **keys}
+
+
+type InATray = Annotated[Tray | Lid, Field(discriminator="type"), BeforeValidator(in_bits)]
+
+type Sizes = Annotated[list[int], BeforeValidator(lambda sizes: [*sizes.values()])]
+
+
+class Rack(BaseModel, extra="allow"):
+    __pydantic_extra__: dict[str, Annotated[Lead | Pwm, Field(discriminator="type")]]
+    pin: Pin
+
+
+class Ends(BaseModel):
+    one: Pin | Wires
+    other: Annotated[Lead | Pwm, Field(discriminator="type")] | Wires
+
+
+def copied(value: Any) -> Any:
+    """A validator of a plugin's, which hands on another object than the document's."""
+    return dict(value)
+
+
+class SlowAdc(Adc):
+    mode: Literal["slow"]
+
+
+class FastAdc(Adc):
+    mode: Literal["fast"]
+
+
+type AnyAdc = Annotated[SlowAdc | FastAdc, Field(discriminator="mode")]
+
+type Again = Annotated[
+    Annotated[Again, Tag("again")] | Annotated[Lead, Tag("lead")],
+    Discriminator(lambda pin: pin["type"]),
+]
+
+
+class TestTheKindsOnTheWayToARefusal:
+    """:func:`with_kinds` finds them where the model's schema has them, whichever release of
+    pydantic wrote the way (``TestThePlaceHasNoKindOfAPluginS`` of ``test_loading.py`` is of the one
+    that is installed)."""
+
+    @staticmethod
+    def known(ways: list[Way]) -> list[tuple[int | str, bool]]:
+        """The kind that each of ``ways`` ends with, and whether it knows a key of its own name."""
+        return [
+            (way[-1].name, way[-1].knows(way[-1].name)) for way in ways if isinstance(way[-1], Kind)
+        ]
+
+    @pytest.mark.parametrize("called", ["Wires", "typed-dict"])
+    def test_a_type_may_be_called_by_its_name_or_by_its_sort(self, called: str) -> None:
+        """Releases 2.9 and 2.10 write the second of a typed dict, and later ones the first."""
+        (way,) = with_kinds([("held", called, "pin", "adc", "size")], Socket)
+        assert way == ("held", called, "pin", Kind("adc"), "size")
+        assert [type(step) for step in way] == [str, Tried, str, Kind, str]
+
+    @pytest.mark.parametrize(
+        "held",
+        [
+            create_model("Held", pin=(Pin, ...)),
+            Rack,
+            create_model("Held", pin=(Annotated[Pin, BeforeValidator(copied)], ...)),
+        ],
+        ids=["alone", "beside-free-keys-of-other-kinds", "read-in-another-form"],
+    )
+    def test_a_kind_is_told_from_a_key_however_it_is_held(self, held: type[BaseModel]) -> None:
+        assert with_kinds([("pin", "adc", "size")], held) == [("pin", Kind("adc"), "size")]
+
+    def test_a_key_of_a_field_is_none_of_the_free_ones(self) -> None:
+        """Where these hold pins of other kinds."""
+        ways = with_kinds([("pin", "lead"), ("other", "lead")], Rack)
+        assert ways == [("pin", "lead"), ("other", Kind("lead"))]
+
+    def test_a_key_in_a_key_of_its_name_is_no_kind(self) -> None:
+        held = create_model("Held", pin=(create_model("Inner", pin=(Pin, ...)), ...))
+        ways = [("pin", "pin"), ("pin", "pin", "adc", "size")]
+        assert with_kinds(ways, held) == [("pin", "pin"), ("pin", "pin", Kind("adc"), "size")]
+
+    def test_a_field_that_is_read_along_a_path_is_met_at_its_end(self) -> None:
+        """A key of the path is no way to the field by itself."""
+        read = Field(validation_alias=AliasPath("pins", "main"))
+        held = create_model("Held", first=(Pin, read))
+        ways = [("pins", "main", "adc"), ("main", "main", "adc")]
+        assert with_kinds(ways, held) == [("pins", "main", Kind("adc")), ways[1]]
+
+    @pytest.mark.parametrize(
+        "lead",
+        [
+            Lead,
+            create_model("Called", type=(Literal["lead"], ...), made=(int, Field(alias="lead"))),
+            create_model(
+                "Along",
+                type=(Literal["lead"], ...),
+                made=(int, Field(validation_alias=AliasPath("lead", 0))),
+            ),
+            Annotated[Lead, AfterValidator(copied)],
+            Annotated[Lead, BeforeValidator(copied)],
+            dict[str, Any],
+            dict[str, int],
+            Annotated[
+                Annotated[Pwm, Tag("bare")] | Annotated[Lead, Tag("bound")],
+                Discriminator(lambda lead: "bound" if "lead" in lead else "bare"),
+            ],
+            Annotated[
+                Annotated[Lead, Tag("bound")] | Annotated[Pwm, Tag("bare")],
+                Discriminator(lambda lead: "bound" if "lead" in lead else "bare"),
+            ],
+            Pwm | Lead,
+            Lead | Pwm,
+        ],
+        ids=[
+            "of-a-model",
+            "by-its-alias",
+            "along-a-path",
+            "read-and-then-checked",
+            "read-in-another-form",
+            "of-any-keys",
+            "of-any-keys-with-a-number",
+            "of-the-last-of-its-kinds",
+            "of-the-first-of-its-kinds",
+            "of-the-last-of-several-types",
+            "of-the-first-of-several-types",
+        ],
+    )
+    def test_a_kind_may_know_a_key_of_its_own_name(self, lead: Any) -> None:
+        kinds = Annotated[lead, Tag("lead")] | Annotated[Pwm, Tag("pwm")]
+        pin = Annotated[kinds, Discriminator(lambda pin: pin["type"])]
+        ways = with_kinds([("pin", "lead"), ("pin", "pwm")], create_model("Held", pin=(pin, ...)))
+        assert self.known(ways) == [("lead", True), ("pwm", False)]
+
+    @pytest.mark.parametrize(
+        "pwm",
+        [Annotated[Any, PlainValidator(copied)], Any, Pwm | Low, list[Pwm]],
+        ids=["code-alone", "anything", "one-of-several-types", "an-array"],
+    )
+    def test_what_reads_no_such_key_knows_none(self, pwm: Any) -> None:
+        kinds = Annotated[Lead, Tag("lead")] | Annotated[pwm, Tag("pwm")]
+        pin = Annotated[kinds, Discriminator(lambda pin: pin["type"])]
+        ways = with_kinds([("pin", "pwm")], create_model("Held", pin=(pin, ...)))
+        assert self.known(ways) == [("pwm", False)]
+
+    def test_a_model_was_given_the_keys_that_it_knows_and_those_it_refused(self) -> None:
+        """Of one pin. Another one of the kind may have had none that is unknown to it."""
+        held = create_model("Held", pins=(list[Pin], ...))
+        ways = [("pins", 0, "pwm", "pwm"), ("pins", 0, "pwm", "odd"), ("pins", 1, "pwm", "type")]
+        kinds = [way[2] for way in with_kinds(ways, held)]
+        assert [
+            [key for key in ("type", "pwm", "odd", "size") if kind.was_given(key)]
+            for kind in kinds
+            if isinstance(kind, Kind)
+        ] == [["type", "pwm", "odd"], ["type", "pwm", "odd"], ["type"]]
+
+    def test_what_a_model_refused_is_said_of_its_own_kind(self) -> None:
+        """A board and the pin on it have each a key that is unknown to its model."""
+        board = Annotated[Board | Pwm, Field(discriminator="type")]
+        ways = with_kinds(
+            [("held", "board", "odd"), ("held", "board", "pin", "pwm", "old")],
+            create_model("Held", held=(board, ...)),
+        )
+        assert [
+            (step.name, [key for key in ("odd", "old") if step.was_given(key)])
+            for way in ways
+            for step in way
+            if isinstance(step, Kind)
+        ] == [("board", ["odd"]), ("board", ["odd"]), ("pwm", ["old"])]
+
+    def test_a_kind_that_is_one_of_several_again_is_followed_into_each(self) -> None:
+        pin = Annotated[
+            Annotated[AnyAdc, Tag("adc")] | Annotated[Pwm, Tag("pwm")],
+            Discriminator(lambda pin: pin["type"]),
+        ]
+        ways = [("pin", "adc", "slow", "size"), ("pin", "adc", "fast", "size")]
+        assert with_kinds(ways, create_model("Held", pin=(pin, ...))) == [
+            ("pin", Kind("adc"), Kind("slow"), "size"),
+            ("pin", Kind("adc"), Kind("fast"), "size"),
+        ]
+
+    def test_a_kind_that_is_itself_again_has_an_end(self) -> None:
+        """pydantic builds such a model, and refuses an object that has no other kind."""
+        model, document = create_model("Held", pin=(Again, ...)), {"pin": {"type": "again"}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        assert [place for place, _ in refusals(refused.value, document, model=model)] == [("pin",)]
+        assert with_kinds([("pin", "again", "again", "lead")], model) == [
+            ("pin", Kind("again"), Kind("again"), Kind("lead"))
+        ]
+
+    def test_what_comes_after_a_step_of_the_plugin_s_own_is_no_kind(self) -> None:
+        """A validator may ask another model, which has keys of its own."""
+        ways = [("held", "lead", "pin", "adc"), ("held", "lead", "pwm", "size")]
+        read = Annotated[Board | Pwm, Field(discriminator="type"), BeforeValidator(copied)]
+        held = create_model("Held", held=(read, ...))
+        assert with_kinds(ways, held) == ways
+
+    @pytest.mark.parametrize(
+        ("made", "said"),
+        [
+            ({"lead": Unbound()}, "Field required"),
+            ({"lead": Rows()}, "Field required"),
+            ({"lead": 3, "size": Rows()}, 'Input should be a valid integer (got: "rows")'),
+        ],
+        ids=["of-no-class", "not-to-be-compared", "refused"],
+    )
+    def test_a_value_that_tells_nothing_of_itself_ends_no_run(
+        self, made: dict[str, Any], said: str
+    ) -> None:
+        """A validator of the plugin's own may put one into a pin, and leave something else out."""
+        read = BeforeValidator(lambda pin: {"type": "lead", **made})
+        pin = Annotated[Lead | Pwm, Field(discriminator="type"), read]
+        model = create_model("Held", pin=(pin, ...))
+        document = {"pin": {"lead": {"lead": 3}, "note": "spare"}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        assert refusals(refused.value, document, model=model) == [(("pin", "lead", "size"), said)]
+
+    @pytest.mark.parametrize(
+        "size", [20, "x", None, True], ids=["number", "letter", "null", "true"]
+    )
+    @pytest.mark.parametrize(
+        ("kind", "name", "other"),
+        [(Low, "low", []), (Strict, "strict", [("pin", "other")])],
+        ids=["beside-one-that-the-model-knows", "beside-one-that-it-refuses"],
+    )
+    def test_a_value_that_the_file_has_elsewhere_too_is_refused_where_the_way_leads(
+        self, kind: type[BaseModel], name: str, other: list[Place], size: Any
+    ) -> None:
+        """The plugin made it of a text under the name of the kind, and python has the same one for
+        both. The model was given the ``other``, which is no old name of the ``size`` then."""
+        read = BeforeValidator(lambda pin: {"type": name, "size": size, "other": pin["other"]})
+        pin = Annotated[kind | Pwm, Field(discriminator="type"), read]
+        model = create_model("Held", pin=(pin, ...))
+        document = {"pin": {"type": name, "other": size, name: {"size": f"{size} us"}}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", name, "size"), *other]
+
+    @pytest.mark.parametrize(
+        ("read", "document", "at"),
+        [
+            (Sizes, {"low": 1, "high": "x"}, ("high",)),
+            (
+                Annotated[
+                    create_model("Made", made=(create_model("Bank", sizes=(Sizes, ...)), ...)),
+                    BeforeValidator(lambda bank: {"made": bank}),
+                ],
+                {"sizes": {"low": 1, "high": "x"}},
+                ("made", "sizes", "high"),
+            ),
+        ],
+        ids=["the-document", "in-what-the-plugin-makes-of-it"],
+    )
+    def test_an_index_is_the_key_of_the_object_that_is_read_as_an_array(
+        self, read: Any, document: dict[str, Any], at: tuple[str, ...]
+    ) -> None:
+        """Which may be the document itself, and may come after a step that it does not have."""
+        model = RootModel[read]
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        assert [place for place, _ in refusals(refused.value, document, model=model)] == [at]
+
+    def test_an_index_that_the_schema_says_nothing_of_is_no_type_that_was_tried(self) -> None:
+        """A function of the plugin's own may read the array, by a model that it asks itself."""
+        by_itself = Annotated[Any, PlainValidator(TypeAdapter(list[Low]).validate_python)]
+        flag = Annotated[int | bool, Field(union_mode="left_to_right")]
+        model = create_model("Held", lows=(flag | by_itself, ...))
+        document = {"lows": [{"type": "low", "size": 1}, {"type": "low", "size": "big"}]}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert ("lows", 1, "size") in [place for place, _ in told], told
+
+    def test_an_array_of_another_model_s_keeps_its_indexes(self) -> None:
+        """Which the document has by another name: they are no keys of the object that lacks it."""
+        bank = create_model("Bank", sizes=(list[int], ...))
+        read = BeforeValidator(lambda held: bank.model_validate({"sizes": held["widths"]}))
+        model = create_model("Held", bank=(Annotated[Any, read], ...))
+        document = {"bank": {"name": "a", "widths": [1, "x"]}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("bank", "sizes", 1)]
+
+    @pytest.mark.parametrize("stated", [{"type": "low"}, {}], ids=["stated", "by-its-key"])
+    @pytest.mark.parametrize("size", ["in bytes", 2], ids=["a-text", "another-number"])
+    def test_a_number_that_is_worked_out_is_one_under_the_kind_that_the_plugin_takes_away(
+        self, size: Any, stated: dict[str, str]
+    ) -> None:
+        """Whatever the pin has by that name as well."""
+        read = BeforeValidator(lambda pin: {"type": "low", "size": 8 * pin["low"]["size"]})
+        pin = Annotated[Low | Pwm, Field(discriminator="type"), read]
+        model = create_model("Held", pin=(pin, ...))
+        document = {"pin": {**stated, "low": {"size": 4}, "size": size}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "low", "size")]
+
+    def test_a_number_that_is_worked_out_is_one_of_the_pin_beside_a_key_that_it_may_not_have(
+        self,
+    ) -> None:
+        """Though that is named like the kind, and has one by that name as well."""
+        read = BeforeValidator(lambda pin: {**pin, "size": 8 * pin["size"]})
+        pin = Annotated[Strict | Pwm, Field(discriminator="type"), read]
+        model = create_model("Held", pin=(pin, ...))
+        document = {"pin": {"type": "strict", "strict": {"size": 4}, "size": 2}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "size"), ("pin", "strict")]
+
+    def test_a_pin_in_forty_others_is_read_at_once(self) -> None:
+        """Each of them may be a kind and a key, and the readings that have come to one pin go on as
+        one: there are more ways to read them all than could ever be tried."""
+        model, pin = create_model("Held", pin=(InANest, ...)), {"type": "nest", "size": "x"}
+        for _ in range(40):
+            pin = {"type": "nest", "nest": pin}
+        document = {"pin": pin}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", *["nest"] * 40, "size")]
+
+    @staticmethod
+    def of_a_short_form(
+        kind: type[BaseModel], stated: str, pin: dict[str, Any], made: Any
+    ) -> list[Place]:
+        """Where ``made`` is refused, which a plugin makes of a ``pin`` that has a short form."""
+
+        def read(pin: dict[str, Any]) -> dict[str, Any]:
+            kept = {key: held for key, held in pin.items() if kind is Kept or key != "short"}
+            return {**kept, "type": "short", "held": made}
+
+        held = Annotated[kind | Pwm, Field(discriminator="type"), BeforeValidator(read)]
+        model = create_model("Held", pin=(held, ...))
+        document = {"pin": {**({"type": "short"} if stated else {}), **pin}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        return [place for place, _ in refusals(refused.value, document, model=model)]
+
+    @pytest.mark.parametrize(("kind", "stated"), FORMS, ids=OF_FORMS)
+    @pytest.mark.parametrize(
+        ("short", "beside", "made"),
+        [
+            ("medium", {}, "MEDIUM"),
+            (13, ONE_OF_EACH_SORT, 103),
+            ("PC6", ONE_OF_EACH_SORT, None),
+            ("PC6", ONE_OF_EACH_SORT, "short"),
+            ("PH8", ONE_OF_EACH_SORT, {"port": "H", "bit": 8}),
+            (1, {"label": "UART1"}, "UART1"),
+            ("PA4", {"pull": 4}, 4),
+            ("PE7", {"pull": "4 kOhm"}, 4),
+            ("fast", {"pull": "0x40000000"}, 0),
+            ("PB7", {"pull": {"invert": True}}, 1),
+            ("PC7", {"pull": None}, "none"),
+            ("", {"pull": []}, []),
+            ("PA7", {"note": 16.5}, float("16.5")),
+        ],
+        ids=[
+            "alone",
+            "worked-out",
+            "that-a-table-lacks",
+            "named-like-the-kind",
+            "taken-apart",
+            "a-name-that-another-key-has-too",
+            "a-number-that-another-key-has-too",
+            "a-number-that-begins-the-text-of-another-key",
+            "a-number-that-begins-an-address",
+            "a-number-that-python-has-for-a-truth",
+            "the-name-that-python-has-for-a-null",
+            "nothing-beside-nothing",
+            "a-number-that-a-key-has-which-the-model-does-not-know",
+        ],
+    )
+    def test_a_plugin_makes_a_value_of_the_short_form(
+        self, kind: type[BaseModel], stated: str, short: Any, beside: dict[str, Any], made: Any
+    ) -> None:
+        """Whatever it makes of it, and whatever else the pin has: the document does not tell."""
+        pin = {"short": short, **beside}
+        assert self.of_a_short_form(kind, stated, pin, made) == [("pin", "short")]
+
+    @pytest.mark.parametrize(("kind", "stated"), FORMS, ids=OF_FORMS)
+    @pytest.mark.parametrize("short", [[1, 12], {"bit": 12}], ids=["an-array", "an-object"])
+    def test_a_value_that_a_plugin_makes_of_more_than_one_is_a_key_that_they_lack(
+        self, kind: type[BaseModel], stated: str, short: Any
+    ) -> None:
+        pin = {"short": short, "pull": 12}
+        assert self.of_a_short_form(kind, stated, pin, 12) == [("pin", "short", "held")]
+
+    def test_a_short_form_that_is_refused_itself_has_made_the_other(self) -> None:
+        """The model knows the key, and wants another value there."""
+        narrow = create_model("Narrow", __base__=Lead, lead=(Annotated[int, Field(le=15)], ...))
+        made = BeforeValidator(lambda pin: {**pin, "size": pin["lead"] / 8})
+        held = Annotated[narrow | Pwm, Field(discriminator="type"), made]
+        model, document = create_model("Held", pin=(held, ...)), {"pin": {"lead": 20}}
+        document["pin"]["type"] = "lead"
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "lead"), ("pin", "lead")]
+
+    @pytest.mark.parametrize("stated", [{"type": "low"}, {}], ids=["stated", "by-its-key"])
+    def test_an_array_that_a_plugin_makes_of_an_object_is_of_the_key_that_has_it(
+        self, stated: dict[str, str]
+    ) -> None:
+        """Whichever index is refused, and though the pin has no key of the array's name."""
+        low = create_model(
+            "Bank", type=(Literal["low"], ...), low=(Any, ...), sizes=(list[int], ...)
+        )
+        made = BeforeValidator(
+            lambda pin: {**pin, "type": "low", "sizes": [each / 8 for each in pin["low"].values()]}
+        )
+        held = Annotated[low | Pwm, Field(discriminator="type"), made]
+        model = create_model("Held", pin=(held, ...))
+        document = {"pin": {**stated, "low": {"left": 8, "right": 300}}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "low", "sizes", 1)]
+
+    @pytest.mark.parametrize("stated", [{"type": "strict"}, {}], ids=["stated", "by-its-key"])
+    @pytest.mark.parametrize("beside", [{"width": 3}, {}], ids=["beside-a-number", "alone"])
+    @pytest.mark.parametrize(
+        "left", [{"at": 1}, 3, "24 mm"], ids=["an-object", "a-number", "a-text-that-has-the-value"]
+    )
+    def test_nothing_is_made_of_a_key_that_the_plugin_has_left(
+        self, left: Any, beside: dict[str, int], stated: dict[str, str]
+    ) -> None:
+        """Which the model refuses as one that it does not know."""
+        made = BeforeValidator(lambda pin: {**pin, "type": "strict", "size": 24})
+        held = Annotated[Strict | Pwm, Field(discriminator="type"), made]
+        model = create_model("Held", pin=(held, ...))
+        document = {"pin": {**stated, "strict": left, **beside}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "size"), ("pin", "strict")]
+
+    def test_a_kind_that_is_named_by_a_number_may_be_an_index_as_well(self) -> None:
+        """Into an array that the plugin makes an object of, whose model knows every key."""
+
+        class First(BaseModel, extra="allow"):
+            __pydantic_extra__: dict[str, int]
+            type: Literal[0]
+            size: int
+
+        made = BeforeValidator(lambda held: {"type": 0, "size": held[1]})
+        pin = Annotated[First | Pwm, Field(discriminator="type"), made]
+        model, document = create_model("Held", pin=(pin, ...)), {"pin": [1, "x"]}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", 0)]
+
+    @pytest.mark.parametrize("name", ["p3", "adc"], ids=["any", "that-of-the-kind"])
+    def test_nothing_of_the_document_is_under_an_index_into_an_object(
+        self, monkeypatch: pytest.MonkeyPatch, name: str
+    ) -> None:
+        """Each of thousands of pins by name, which the plugin reads as an array, would look at the
+        names of them all. What is under an index into them is nothing of the document's."""
+        asked = []
+        members = refusals_module._members
+
+        def counted(value: Any) -> Any:
+            asked.append(value)
+            return members(value)
+
+        monkeypatch.setattr(refusals_module, "_members", counted)
+        read = BeforeValidator(lambda pins: [*pins.values()])
+        model = create_model("Held", pins=(Annotated[list[Pin], read], ...))
+        names = [name, "p1", "p2"]
+        document = {"pins": {each: {"type": "adc", "size": f"x{each}"} for each in names}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pins", each) for each in names]
+        assert document["pins"] not in asked
+
+    def test_a_kind_says_nothing_of_the_keys_of_an_object_in_it(self) -> None:
+        """The number is made of a text there, and python has the same one for a key under the name
+        of the kind."""
+        held = create_model("Range", high=(int, Field(le=15)))
+        bound = create_model(
+            "Bound", type=(Literal["bound"], ...), bound=(Any, ...), range=(held, ...)
+        )
+        read = BeforeValidator(
+            lambda pin: {**pin, "range": {"high": int(pin["range"]["high"].split()[0])}}
+        )
+        pin = Annotated[bound | Pwm, Field(discriminator="type"), read]
+        model = create_model("Held", pin=(pin, ...))
+        document = {"pin": {"type": "bound", "bound": {"gain": 20}, "range": {"high": "20 us"}}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "range", "high")]
+
+    def test_a_truth_is_no_number(self) -> None:
+        """The plugin reads a word as one, and the pin has a number by that name as well."""
+        read = BeforeValidator(lambda pin: {"type": "low", "size": pin["low"]["size"] == "yes"})
+        pin = Annotated[Low | Pwm, Field(discriminator="type"), read]
+        model = create_model("Held", pin=(pin, ...))
+        document = {"pin": {"low": {"size": "yes"}, "size": 3}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "low", "size")]
+
+    def test_what_lacks_a_key_of_a_kind_of_a_kind_is_the_object_that_was_copied(self) -> None:
+        """And none that it has under the name of the first, of which its model says nothing."""
+        pin = Annotated[
+            Annotated[AnyAdc, Tag("adc")] | Annotated[Pwm, Tag("pwm")],
+            Discriminator(lambda pin: pin["type"]),
+            BeforeValidator(deepcopy),
+        ]
+        model = create_model("Held", pin=(pin, ...))
+        document = {"pin": {"type": "adc", "mode": "slow", "adc": {"gain": 1}}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "size")]
+
+    def test_an_object_may_state_its_kind_at_any_key(self) -> None:
+        """And its model reads a key named like the kind then: a ``size`` that is worked out is the
+        object's own, and not the one in there."""
+        bound = create_model("Bound", sort=(Literal["bound"], ...), bound=(Any, ...), size=(int, 0))
+        bare = create_model("Bare", sort=(Literal["bare"], ...))
+        read = BeforeValidator(lambda pin: {**pin, "size": pin["size"] / 8})
+        pin = Annotated[bound | bare, Field(discriminator="sort"), read]
+        model = create_model("Held", pin=(pin, ...))
+        document = {"pin": {"sort": "bound", "bound": {"size": 3}, "size": 12}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "size")]
+
+    @pytest.mark.parametrize("size", [{"size": 99}, {}], ids=["too-large", "missing"])
+    @pytest.mark.parametrize("wrong", range(4))
+    def test_an_object_may_hold_one_of_its_own_kind_under_that_name(
+        self, wrong: int, size: dict[str, int]
+    ) -> None:
+        """Of four cases in one another one has a ``size`` that is wrong, or none, and a copy is
+        made of each: every step to one is ``case``, as the key and as the kind."""
+        held: dict[str, Any] = {"size": 9}
+        for at in reversed(range(4)):
+            held = {**(size if at == wrong else {"size": 9}), "case": held}
+        model, document = create_model("Held", case=(InACase, ...)), {"case": held}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("case",) * (wrong + 1) + ("size",)]
+
+    def test_a_key_that_the_document_lacks_is_no_sign_against_where_it_should_be(self) -> None:
+        """The size that is refused was made of the bytes of a lid. The tray round it has a size."""
+        document = {"pin": {"tray": {"size": 3, "tray": [{"lid": {"bytes": 9}}]}}}
+        model = create_model("Held", pin=(InATray, ...))
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "tray", "tray", 0, "lid", "size")]
+
+    def test_a_way_is_read_where_the_document_lacks_the_fewest_keys_of_it(self) -> None:
+        """The plugin takes any case, of which the pin has one key in the right one."""
+
+        def lowered(value: Any) -> Any:
+            if not isinstance(value, dict):
+                return value
+            return {key.lower(): lowered(held) for key, held in value.items()}
+
+        bounds = create_model("Bounds", low=(int, ...))
+        gain = create_model("Gain", bounds=(bounds, ...))
+        bound = create_model(
+            "Bound", type=(Literal["bound"], ...), bound=(str, ...), gain=(gain, ...)
+        )
+        read = BeforeValidator(lambda pin: {"type": "bound", **lowered(pin)})
+        pin = Annotated[bound | Pwm, Field(discriminator="type"), read]
+        model = create_model("Held", pin=(pin, ...))
+        document = {"pin": {"bound": "fast", "gain": {"Bounds": {"Low": "X"}}}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "gain", "bounds", "low")]
+
+    def test_every_key_that_the_document_lacks_counts(self) -> None:
+        """Where the value may be a number as well, pydantic names the type that it tried on the
+        way, and no way to what is wrong with the pin is there as a whole."""
+        made = BeforeValidator(lambda pin: {**pin["low"], "type": "low", "size": 8 * pin["size"]})
+        pin = Annotated[Low | Pwm, Field(discriminator="type"), made]
+        model = create_model("Held", pin=(pin | int, ...))
+        document = {"pin": {"type": "low", "low": {"other": 1}, "size": 3}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "size")]
+
+    def test_what_lacks_a_key_is_the_very_object_that_was_refused(self) -> None:
+        """The model lets a key named like the kind pass, with an object in it that lacks the same
+        key."""
+        held = create_model("Range", low=(int, ...))
+        bound = create_model("Bound", type=(Literal["bound"], ...), range=(held, ...))
+        pin = Annotated[bound | Pwm, Field(discriminator="type")]
+        model = create_model("Held", pin=(pin, ...))
+        document = {"pin": {"type": "bound", "range": {}, "bound": {"range": {}}}}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        told = refusals(refused.value, document, model=model)
+        assert [place for place, _ in told] == [("pin", "range", "low")]
+
+    def test_two_places_that_take_one_type_have_kinds_of_their_own(self) -> None:
+        ways = [("one", "pin", "adc", "size"), ("other", "pin", "lead", "size")]
+        assert with_kinds(ways, Ends) == [
+            ("one", "pin", Kind("adc"), "size"),
+            ("other", "pin", Kind("lead"), "size"),
+        ]
+
+    def test_what_an_array_holds_is_looked_up_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """And not once more at each of its indexes, of which a file may have thousands."""
+        asked = []
+        held = kinds_module._held
+
+        def counted(node: Any, step: int | str) -> list[tuple[Any, Any]]:
+            asked.append(step)
+            return held(node, step)
+
+        monkeypatch.setattr(kinds_module, "_held", counted)
+        ways = with_kinds(
+            [("all", index, "pin", "adc", "size") for index in range(100)],
+            create_model("Sockets", all=(list[Wires], ...)),
+        )
+        assert ways == [("all", index, "pin", Kind("adc"), "size") for index in range(100)]
+        assert [asked.count(step) for step in ("pin", "adc", "size")] == [1, 1, 1]
 
 
 class Counted(tuple[int | str, ...]):

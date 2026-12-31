@@ -349,10 +349,9 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "component read alone, whose readers the run was not shown",
                comparison=True),
         _check("removed-input", Severity.INFO,
-               "an input of a component read alone is gone, or, where the candidate is one "
-               "component file too and does not produce the object, is put under a condition where "
-               "it had none: the component stops reading it, in every build or in some, which "
-               "harms nobody",
+               "an input of a component read alone is gone, or, where the candidate is read alone "
+               "too and does not produce the object, is put under a condition where it had none: "
+               "the component stops reading it, in every build or in some, which harms nobody",
                comparison=True),
         _check("changed-interface", Severity.ERROR,
                "kind, datatype, unit, scaling, shape, axes, locality or where a table keeps "
@@ -371,6 +370,12 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         _check("reused-name", Severity.ERROR,
                "a name of the baseline now belongs to a different object",
                comparison=True),
+        _check("uncompared-object", Severity.ERROR,
+               "a variable of a component read alone, or of what it is compared with, is not "
+               "resolved by the files given for that side, as where none of them declares a "
+               "constant, a type, an axis or a measurement it needs, so whether it changed is not "
+               "known",
+               comparison=True),
         _check("removed-unused-object", Severity.WARNING,
                "an object of the baseline is gone; no component read it",
                comparison=True),
@@ -378,7 +383,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "the initial value, volatility, memory section or measurement raster of an "
                "object changed, or the event or cycle of a raster; volatile turned on for an "
                "object a component reads or an output of a component read alone is "
-               "changed-interface instead",
+               "changed-interface instead, and what the project of a component read alone states "
+               "of an input of it is no change, but for its volatility",
                comparison=True),
         _check("narrowed-limits", Severity.WARNING,
                "the physical limits of an object got tighter, so calibrated data may not fit; "
@@ -396,24 +402,27 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "range it was written for",
                comparison=True),
         _check("changed-owner", Severity.WARNING,
-               "another component produces the object now",
+               "another component produces the object now; the one that the project of a component "
+               "read alone has for an input of it is no change",
                comparison=True),
         _check("narrowed-condition", Severity.ERROR,
                "the preprocessor condition of an object somebody reads, or of any output of a "
                "component read alone, was added or replaced, so a reader compiled against the "
                "baseline does not link in a build where the new condition is false; the condition "
                "of an input of a component read alone is the reader's own where the candidate is "
-               "one component file too and does not produce the object, and is then never this "
-               "check",
+               "read alone too and does not produce the object, and is then never this check",
                comparison=True),
         _check("changed-condition", Severity.WARNING,
                "the preprocessor condition of an object changed; one added or replaced on an "
                "object somebody reads, or on an output of a component read alone, is "
                "narrowed-condition instead; on an input of a component read alone, where the "
-               "candidate is one component file too and does not produce the object, one replaced "
-               "is this check and one added is removed-input",
+               "candidate is read alone too and does not produce the object, one replaced is this "
+               "check and one added is removed-input",
                comparison=True),
-        _check("changed-a2l", Severity.WARNING, "the a2l entry of an object changed",
+        _check("changed-a2l", Severity.WARNING,
+               "the a2l entry of an object changed; what the project of a component read alone "
+               "states of the entry of an input of it is no change, unless it leaves out of the "
+               "a2l what the component asked for there",
                comparison=True),
         _check("project-mismatch", Severity.WARNING,
                "the two sides of a comparison describe differently named projects",
@@ -428,6 +437,11 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                comparison=True),
         _check("added-constant", Severity.INFO, "the candidate declares a constant the baseline "
                "did not",
+               comparison=True),
+        _check("uncompared-point-counts", Severity.INFO,
+               "neither side stores the number of points of a curve, a map or an axis, and no "
+               "file given for a component read alone says so of it, so whether that changed is "
+               "not known",
                comparison=True),
     )
 }  # fmt: skip

@@ -27,11 +27,11 @@ from __future__ import annotations
 import json
 import math
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
-from ddd.diagnostics import DiagnosticBag, Location, Severity, index_order
+from ddd.diagnostics import DiagnosticBag, Location, Severity, index_order, listed
 from ddd.ir import (
     Comparable,
     DataDictionary,
@@ -42,6 +42,7 @@ from ddd.ir import (
     ResolvedRaster,
 )
 from ddd.models import (
+    COUNTED_KINDS,
     ConstantDeclaration,
     Conversion,
     EnumConversion,
@@ -56,6 +57,7 @@ from ddd.models import (
     largest_term,
 )
 from ddd.models.conversion import TablePoint
+from ddd.unshown import NOTHING, LeftOut, Unshown
 
 
 @dataclass(frozen=True, slots=True)
@@ -386,7 +388,11 @@ type _Variable = ResolvedObject | ResolvedInstance
 structured one."""
 
 type _Joined = Comparable | ResolvedInstance
-"""What a finding is about: a variable, or a member of a structured one."""
+"""What two deliveries are compared on: a variable, or a member of a structured one."""
+
+type _Named = _Joined | LeftOut
+"""What a finding may be about without comparing it, that it is gone, new or renamed: also a
+variable that the run left out of a dictionary for want of a file."""
 
 
 def _point_counts(entry: Comparable) -> str:
@@ -488,6 +494,10 @@ _STORAGE_FIELDS: tuple[ComparedField[Comparable], ...] = (
     _SECTION,
     _RASTER,
 )
+
+_OF_THE_PRODUCER = frozenset({"init", "section", "raster"})
+"""The storage that only the declaration producing an object states: a reader stating one of these
+is refused, where ``volatile`` is every declaration's (:func:`_storage_changes`)."""
 
 _OF_THE_VARIABLE = frozenset({"kind", "local", "volatile", "section", "raster"})
 """The fields a leaf only carries because its variable does, compared at the variable instead.
@@ -596,9 +606,10 @@ def _form_interface_fields(old: _Variable, new: _Variable) -> tuple[ComparedFiel
     return _DEFERRED_FORM_INTERFACE_FIELDS
 
 
-type Pairing = list[tuple[_Joined, _Joined]]
+type Pairing = list[tuple[_Named, _Named]]
 """What :func:`compare` hands back: each object and each member the two sides agree is one, and each
-variable no member speaks for, as the baseline had it and as the candidate has it."""
+variable no member speaks for or one side left out, as the baseline had it and as the candidate has
+it."""
 
 
 def _below(leaf: ResolvedLeaf) -> str:
@@ -606,7 +617,7 @@ def _below(leaf: ResolvedLeaf) -> str:
     return leaf.path[len(leaf.instance) :]
 
 
-def _identity(entry: _Joined) -> str | None:
+def _identity(entry: _Named) -> str | None:
     """What names this entry across deliveries, or nothing when it carries no id.
 
     A variable is its id. A leaf is its variable's id followed by its path below the variable,
@@ -668,29 +679,65 @@ def _pair(was: Mapping[str, str | None], now: Mapping[str, str | None]) -> dict[
 
 
 class _Side:
-    """The variables of one delivery by name: the entry of each, the id it states, its members."""
+    """The variables of one delivery by name: the entry of each, the id it states, its members; the
+    names of its components; and what its dictionary does not say, among it the variables that are
+    left out of it: all of them where the side was ``analysed`` in this run, and none that it knows
+    of where it is an archived dictionary."""
 
-    def __init__(self, dictionary: DataDictionary) -> None:
+    def __init__(self, dictionary: DataDictionary, not_shown: Unshown, *, analysed: bool) -> None:
+        self.components = {component.name for component in dictionary.components}
         variables: tuple[_Variable, ...] = (*dictionary.objects, *dictionary.instances)
         self.entries: dict[str, _Variable] = {entry.name: entry for entry in variables}
         self._members: dict[str, dict[str, ResolvedLeaf]] = {}
         for leaf in dictionary.leaves:
             self._members.setdefault(leaf.instance, {})[_below(leaf)] = leaf
+        self.analysed = analysed
+        self.left_out = {entry.name: entry for entry in not_shown.left_out}
+        self.uncounted = not_shown.point_counts
+        self.unasked = not_shown.exports
         # A dictionary edited by hand may hold the members of a variable it does not list, and each
-        # of them states what the pairing asks of one: its name and its id.
+        # of them states what the pairing asks of one: its name and its id. So does the declaration
+        # of a variable left out.
         self.ids: dict[str, str | None] = {
             **{leaf.instance: leaf.instance_id for leaf in dictionary.leaves},
             **{entry.name: entry.id for entry in self.entries.values()},
+            **{entry.name: entry.id for entry in not_shown.left_out},
         }
 
     def members(self, name: str) -> Mapping[str, ResolvedLeaf]:
         """The members of a variable, by the path of each below it; none for a plain object."""
         return self._members.get(name, {})
 
-    def speaking_for(self, name: str) -> list[_Joined]:
+    def carries(self, name: str) -> bool:
+        """Whether the a2l carries the variable of that name, which a dictionary that holds its
+        members alone does not say, and is then taken to."""
+        entry = self.entries.get(name)
+        return entry is None or entry.a2l.exported
+
+    def itself(self, name: str) -> _Named | None:
+        """The variable of that name, nothing where the dictionary holds its members alone."""
+        return self.left_out.get(name) or self.entries.get(name)
+
+    def speaking_for(self, name: str) -> list[_Named]:
         """What says of a variable that it is gone or new: its members, and itself where it has
-        none."""
+        none, or none that the run was shown."""
+        if name in self.left_out:
+            return [self.left_out[name]]
         return [*self.members(name).values()] or [self.entries[name]]
+
+
+class _Uncompared(NamedTuple):
+    """A variable that one side declares and did not resolve, or both."""
+
+    name: str
+    was: LeftOut | None
+    now: LeftOut | None
+    """What each side left out of it: nothing for a side whose dictionary holds the variable, and
+    for :attr:`archived`."""
+
+    archived: str | None = None
+    """The side, ``baseline`` or ``candidate``, that is an archived dictionary and does not hold
+    the variable: it was not there, or was left out of that one too, and nothing says which."""
 
 
 class _Variables:
@@ -705,26 +752,44 @@ class _Variables:
     in common, and a reader of the deleted one was told nothing while it read the storage of the
     other.
 
+    A variable that a side left out of its dictionary (:class:`~ddd.unshown.LeftOut`) is paired as
+    any other, by the name and the id its declaration states: it is there, and nothing more is known
+    of it, so there is nothing to compare it on. Where the other side does not declare it, it is
+    gone or new, unless that side is an archived dictionary, which may lack it for the same reason
+    and carries no mark of it.
+
     Every question of what is there on both sides is answered here, once: ``matched``, each variable
     the two have; ``pairs``, what a rename and the migration map are said of, which is each member
-    two variables share, or the variables themselves where they share none; ``removed`` and
-    ``added``, what one side has alone; the names another object has now
-    (:func:`_report_reused_names`); and whether two references name one object (:meth:`same`). Each
-    list is in the order ``ddd list`` gives, the pairs by the names of the baseline.
+    two variables share, or the variables themselves where they share none; ``uncompared``, each
+    variable that a side left out; ``removed`` and ``added``, what one side has alone; the names
+    another object has now (:func:`_report_reused_names`); and whether two references name one
+    object (:meth:`same`). Each list is in the order ``ddd list`` gives, the pairs by the names of
+    the baseline.
     """
 
-    def __init__(self, baseline: DataDictionary, candidate: DataDictionary) -> None:
-        was, now = _Side(baseline), _Side(candidate)
+    def __init__(self, was: _Side, now: _Side) -> None:
         self.was, self.now = was, now
         self.called = _pair(was.ids, now.ids)
         self.matched: list[tuple[_Variable, _Variable]] = []
         self.pairs: Pairing = []
-        self.removed: list[_Joined] = []
-        self.added: list[_Joined] = []
+        self.uncompared: list[_Uncompared] = []
+        self.removed: list[_Named] = []
+        self.added: list[_Named] = []
         for name in was.ids:
             called = self.called.get(name)
             if called is None:
-                self.removed += was.speaking_for(name)
+                if name in was.left_out and not now.analysed:
+                    self.uncompared.append(_Uncompared(name, was.left_out[name], None, "candidate"))
+                else:
+                    self.removed += was.speaking_for(name)
+                continue
+            if name in was.left_out or called in now.left_out:
+                self.uncompared.append(
+                    _Uncompared(name, was.left_out.get(name), now.left_out.get(called))
+                )
+                old, new = was.itself(name), now.itself(called)
+                if old is not None and new is not None:
+                    self.pairs.append((old, new))
                 continue
             before, after = was.members(name), now.members(called)
             shared = [(leaf, after[path]) for path, leaf in before.items() if path in after]
@@ -737,9 +802,13 @@ class _Variables:
             self.removed += [leaf for path, leaf in before.items() if path not in after]
             self.added += [leaf for path, leaf in after.items() if path not in before]
         for name in now.ids.keys() - self.called.values():
-            self.added += now.speaking_for(name)
+            if name in now.left_out and not was.analysed:
+                self.uncompared.append(_Uncompared(name, None, now.left_out[name], "baseline"))
+            else:
+                self.added += now.speaking_for(name)
         self.matched.sort(key=lambda pair: index_order(pair[0].name))
         self.pairs.sort(key=lambda pair: index_order(pair[0].name))
+        self.uncompared.sort(key=lambda one: index_order(one.name))
         self.removed.sort(key=lambda entry: index_order(entry.name))
         self.added.sort(key=lambda entry: index_order(entry.name))
 
@@ -757,7 +826,7 @@ class _Variables:
         return self.called.get(before) == after
 
 
-def renames(paired: Sequence[tuple[_Joined, _Joined]]) -> list[dict[str, str]]:
+def renames(paired: Sequence[tuple[_Named, _Named]]) -> list[dict[str, str]]:
     """The old-to-new name pairs of a comparison, for migrating what DDD cannot see.
 
     Takes the pairing :func:`compare` returns rather than the two dictionaries, so the map is
@@ -784,7 +853,10 @@ def compare(
     location: Location | None = None,
     baseline_alone: bool = False,
     candidate_alone: bool = False,
+    baseline_analysed: bool = False,
     candidate_analysed: bool = False,
+    baseline_unshown: Unshown = NOTHING,
+    candidate_unshown: Unshown = NOTHING,
 ) -> Pairing:
     """Report how far ``candidate`` can stand in for ``baseline``, and hand back the pairing.
 
@@ -797,24 +869,37 @@ def compare(
     The comparison is directional: everything the baseline offered has to still be there and
     still mean the same thing, while anything the candidate adds is its own business.
 
-    ``baseline_alone`` is the caller saying the baseline is a component file read on its own,
-    which the dictionary cannot say of itself. The readers it records are then the component's
-    own and nobody else's, because the run was not shown the rest: an output is taken as read
-    by every grade that waits on a reader, with no claim about who read it - gone it is
-    ``removed-object``, renamed ``renamed-read-object`` - and an input the component stopped
-    reading is ``removed-input``, an information (:func:`_readers_not_known`).
+    ``baseline_alone`` is the caller saying the baseline was read without the rest of its
+    project - a component file read on its own, or anything read under ``--standalone`` - which
+    the dictionary cannot say of itself. The readers it records are then those of the components
+    it lists and nobody else's: an output none of them reads is taken as read by every grade that
+    waits on a reader, with no claim about who read it - gone it is ``removed-object``, renamed
+    ``renamed-read-object`` - and an input they stopped reading is ``removed-input``, an
+    information (:func:`_readers_not_known`). Nor does it hold what only a producer states of an
+    input: the project that takes the component in shows that for the first time, which is no change
+    (:func:`_producer_shown`).
 
-    ``candidate_alone`` is the caller saying the same of the candidate. One grade waits on it: the
-    condition of an input, which between two component files is the reader's own, and in a
-    project is the object's (:func:`_condition_change`). No other does, since the readers a whole
-    baseline records are known, and are the ones named.
+    ``candidate_alone`` is the caller saying the same of the candidate. The condition of an input
+    waits on it, which between two sides read alone is the reader's own, and in a project is the
+    object's (:func:`_condition_change`). The readers a whole baseline records are known either
+    way, and are the ones named.
+
+    ``baseline_unshown`` and ``candidate_unshown`` are what the dictionary of either does not say
+    of its description (:class:`~ddd.unshown.Unshown`). A variable a side left out of it is there
+    and cannot be compared, which is ``uncompared-object``, an error, since what is not known cannot
+    replace anything; and where nothing given says how a table stores its number of points, that
+    neither side stores it is no word on whether that changed, which is
+    ``uncompared-point-counts``, an information. Neither is asked where no side was read alone: of
+    two projects read whole, what one left out is a fault of its own, which its analysis reports.
 
     ``candidate_analysed`` is the caller saying the candidate was analysed in this very run, so
     that the analysis has said ``missing-producer`` of an object that lost its producer while
     somebody still reads it, under this run's own policy - unless the floor of ``--standalone``
     alone silenced it there, and the comparison says it itself. An archived dictionary was not
     analysed, and a dump of a project that failed holds such an object
-    (:func:`_compare_declaration`).
+    (:func:`_compare_declaration`). ``baseline_analysed`` says it of the baseline, and one thing
+    waits on it as on the other: what an archived dictionary does not hold may have been left out
+    of it (:class:`_Uncompared`), where an analysed side says all it left out.
     """
     if baseline.name != candidate.name:
         # Two deliveries of one project share its name, so a mismatch usually means the
@@ -828,7 +913,12 @@ def compare(
             location,
         )
 
-    variables = _Variables(baseline, candidate)
+    if not (baseline_alone or candidate_alone):
+        baseline_unshown = candidate_unshown = NOTHING
+    variables = _Variables(
+        _Side(baseline, baseline_unshown, analysed=baseline_analysed),
+        _Side(candidate, candidate_unshown, analysed=candidate_analysed),
+    )
     changed = _compare_structured(
         baseline,
         candidate,
@@ -839,14 +929,14 @@ def compare(
         candidate_alone=candidate_alone,
         candidate_analysed=candidate_analysed,
     )
-    _compare_constants(baseline, candidate, bag, location)
+    _compare_constants(baseline, candidate, bag, location, variables)
     _compare_rasters(baseline, candidate, bag, location)
 
     for old, new in variables.pairs:
         if old.name != new.name:
             _report_rename(old, new, bag, location, baseline_alone=baseline_alone)
-        if isinstance(old, ResolvedInstance) or isinstance(new, ResolvedInstance):
-            continue  # a variable no member speaks for, compared as the variable it is above
+        if isinstance(old, _WITHOUT_A_LEAF) or isinstance(new, _WITHOUT_A_LEAF):
+            continue  # compared as the variable it is above, or not at all
         _compare_object(
             old,
             new,
@@ -859,6 +949,9 @@ def compare(
             variable_changed=isinstance(old, ResolvedLeaf) and old.instance in changed,
         )
 
+    for one in variables.uncompared:
+        _report_uncompared(one, variables, bag, location)
+    _report_uncounted(variables, bag, location)
     _report_reused_names(variables, bag, location)
 
     candidates = _by_discriminators(variables.added)
@@ -871,31 +964,39 @@ def compare(
     return variables.pairs
 
 
-_READERS_NOT_KNOWN = "the baseline is one component read alone, so who read it is not known"
+_WITHOUT_A_LEAF = (ResolvedInstance, LeftOut)
+"""The two entries of a pairing that are a whole variable and no object: a structured one whose
+members speak for nothing the two sides share, and one that a side left out."""
+
+_READERS_NOT_KNOWN = (
+    "the baseline was read without the rest of its project, so who read it is not known"
+)
 """What a finding about an output of a component read alone says in place of its readers."""
 
 
-def _readers_not_known(entry: _Joined, *, baseline_alone: bool) -> bool:
-    """Whether the baseline's ``entry`` is an output of a component read alone.
+def _readers_not_known(entry: _Named, *, baseline_alone: bool) -> bool:
+    """Whether the baseline's ``entry`` is an output of which the run was not shown who reads it.
 
-    The readers such a baseline records are the component's own and nobody else's, so an object
-    it produces may be read by any component of the project the run was not shown: every grade
-    that waits on a reader takes it as read - gone, renamed, given a condition, turned
-    ``volatile``, its limits moved - and its finding says the readers are not known rather than
-    naming none, which would be a claim about the rest. A ``local`` object is private to the
-    component, so its readers are known even where the rest of the project is not, and the one
-    reader of an input is the component itself: both keep the grades a whole comparison gives.
+    The readers a baseline read alone records are those of the components it lists, so an object
+    one of them produces and none of them reads may be read by any component of the project the
+    run was not shown: every grade that waits on a reader takes it as read - gone, renamed, given
+    a condition, turned ``volatile``, its limits moved - and its finding says the readers are not
+    known rather than naming none, which would be a claim about the rest. A reader the baseline
+    does list is one whoever else there is, and is named. A ``local`` object is private to its
+    component, so its readers are known even where the rest of the project is not, and an input is
+    there because a component the baseline lists reads it: both keep the grades a whole comparison
+    gives.
     """
-    return baseline_alone and entry.owner is not None and not entry.local
+    return baseline_alone and not entry.local and not entry.consumers
 
 
-def _is_read(entry: _Joined, *, baseline_alone: bool) -> bool:
+def _is_read(entry: _Named, *, baseline_alone: bool) -> bool:
     """Whether a grade that waits on a reader takes the baseline's ``entry`` as read: one
     question, asked by every such grade."""
     return bool(entry.consumers) or _readers_not_known(entry, baseline_alone=baseline_alone)
 
 
-def _read_by(entry: _Joined, *, baseline_alone: bool) -> str:
+def _read_by(entry: _Named, *, baseline_alone: bool) -> str:
     """``, read by B``, the clause saying the readers are not known, or nothing: who reads the
     baseline's ``entry``, as the end of a finding about it says it."""
     if _readers_not_known(entry, baseline_alone=baseline_alone):
@@ -903,9 +1004,180 @@ def _read_by(entry: _Joined, *, baseline_alone: bool) -> str:
     return f", read by {', '.join(entry.consumers)}" if entry.consumers else ""
 
 
+def _producer_shown(
+    old: _Joined, new: _Joined, variables: _Variables, *, baseline_alone: bool
+) -> bool:
+    """Whether the baseline was read without the producer of an object that its component reads,
+    and the candidate shows it, which the project that takes the component in does.
+
+    What only a producer states - the initial value, the section and the raster, its part of the
+    entry in the a2l, and that it produces the object - such a baseline holds nothing of, so none of
+    it changed where the candidate shows it: a component taken into its project was a warning for
+    each. A component that the baseline lists, whether or not it read the object, did not produce
+    it: where it does now, each of them is a change. It may go by another name now, so the producer
+    is another component only where every one the baseline lists is there by the name it had.
+    """
+    return (
+        baseline_alone
+        and old.owner is None
+        and new.owner is not None
+        and new.owner not in variables.was.components
+        and variables.now.components.issuperset(variables.was.components)
+    )
+
+
+def _storage_changes[T: _Joined](
+    fields: Sequence[ComparedField[T]], old: T, new: T, *, producer_shown: bool
+) -> list[ComparedField[Any]]:
+    """The storage in which the two differ, but for what only a producer states where the baseline
+    was read without it (:func:`_producer_shown`): ``volatile`` is every declaration's."""
+    return [
+        field
+        for field in differing(fields, old, new)
+        if not (producer_shown and field.name in _OF_THE_PRODUCER)
+    ]
+
+
+def _report_uncompared(
+    one: _Uncompared, variables: _Variables, bag: DiagnosticBag, location: Location | None
+) -> None:
+    """Say of a variable that a side did not resolve that it cannot be compared, and how it can.
+
+    Said whatever the two declarations state, two that read the same among them: what the type or
+    the size they name was and is now is not known, so a verdict passing over the variable is one
+    nothing here gives a ground for. A side whose files are all there and at fault says so in its
+    analysis, which a project may have relaxed, and the variable is no more compared for that.
+
+    The way out is the files that a side lacks (:func:`_a_project_file_for`): of a side whose
+    dictionary was archived as well, since that one can be given nothing.
+    """
+    sides = (("baseline", one.was), ("candidate", one.now))
+    if one.was is not None and one.now is not None and set(one.was.needs) == set(one.now.needs):
+        why = (
+            f"no file given for either side declares {_spell_needs(one.was)}"
+            if one.was.needs
+            else "a fault in the files of both sides leaves it unresolved"
+        )
+    else:
+        why = ", and ".join(
+            f"no file given for the {side} declares {_spell_needs(left_out)}"
+            if left_out.needs
+            else f"a fault in the {side}'s own files leaves it unresolved"
+            for side, left_out in sides
+            if left_out is not None
+        )
+    if one.archived is not None:
+        why += (
+            f", and the archived {one.archived} holds no '{one.name}' and does not say whether "
+            f"one was left out of it"
+        )
+    wanting = [
+        side
+        for side, left_out in sides
+        if side == one.archived or (left_out is not None and left_out.needs)
+    ]
+    notes: list[tuple[str, Location | None]] = []
+    if wanting:
+        faulty = any(left_out is not None and not left_out.needs for _, left_out in sides)
+        given = _a_project_file_for(wanting, variables, "the files it needs")
+        notes.append((f"to compare it, {'mend that fault and ' if faulty else ''}{given}", None))
+    bag.add("uncompared-object", f"'{one.name}' cannot be compared: {why}", location, notes=notes)
+
+
+def _a_project_file_for(sides: Sequence[str], variables: _Variables, what: str) -> str:
+    """What to give where the files of ``sides`` leave a question open: for each of them a project
+    file that lists the component and ``what`` the question wants, under the one command that reads
+    such a project for what it is. That command takes an archived dictionary for its baseline alone,
+    so in place of an archived candidate a project file is wanted too, whatever it holds."""
+    both = sides[1:] or (sides[0] == "baseline" and not variables.now.analysed)
+    return (
+        f"give 'ddd check --standalone --baseline' a project file for "
+        f"{'each side' if both else f'the {sides[0]}'} that lists the component and {what}"
+    )
+
+
+def _spell_needs(left_out: LeftOut) -> str:
+    return listed([f"the {noun} '{name}'" for noun, name in left_out.needs], quoted=False)
+
+
+def _constants_lacked(of_one_side: Iterable[LeftOut | None]) -> set[str]:
+    """The constants that no file given for a side declares and that its part of the variables
+    which cannot be compared needs: each is told with its variable (:func:`_spell_needs`)."""
+    return {
+        name
+        for left_out in of_one_side
+        if left_out is not None
+        for noun, name in left_out.needs
+        if noun == "constant"
+    }
+
+
+def _counts_not_known(old: _Joined, new: _Joined, variables: _Variables) -> str | None:
+    """The side of which no file given says where this table stores its number of points, where the
+    other side does say it: nothing where both do, and where neither does, which is every table of
+    two component files delivered to a project that says it for them."""
+    before, after = old.name in variables.was.uncounted, new.name in variables.now.uncounted
+    if before == after:
+        return None
+    return "baseline" if before else "candidate"
+
+
+def _report_uncounted(variables: _Variables, bag: DiagnosticBag, location: Location | None) -> None:
+    """Say once, for each side, which tables both sides hold as storing no number of points where
+    nothing given for that side says so.
+
+    A project that stores the counts now is a ``changed-interface`` at each table, whatever it did
+    before, and :func:`_counts_note` says what that one was held against. Where it stores none, two
+    tables read alike, and that the convention was the same is what nobody said.
+    """
+    for side, other in (("baseline", "candidate"), ("candidate", "baseline")):
+        names = [
+            (old if side == "baseline" else new).name
+            for old, new in variables.pairs
+            if isinstance(old, ResolvedObject)
+            and isinstance(new, ResolvedObject)
+            and old.kind in COUNTED_KINDS
+            and new.kind in COUNTED_KINDS
+            and old.point_counts is new.point_counts is PointCounts.NONE
+            and _counts_not_known(old, new, variables) == side
+        ]
+        if names:
+            stores, held = (
+                ("store their", "they store") if names[1:] else ("stores its", "it stores")
+            )
+            bag.add(
+                "uncompared-point-counts",
+                f"no file given for the {side} says where {listed(names)} {stores} number of "
+                f"points, so whether that changed is not known; in the {other} {held} none",
+                location,
+            )
+
+
+def _counts_note(
+    old: Comparable,
+    new: Comparable,
+    changed: Sequence[ComparedField[Any]],
+    variables: _Variables,
+) -> list[tuple[str, Location | None]]:
+    """What a table that stores its number of points somewhere else was held against, where that
+    is what a description saying nothing means rather than what the side said, and what to give
+    where the side stores them too."""
+    side = _counts_not_known(old, new, variables)
+    if side is None or not any(field.name == "point_counts" for field in changed):
+        return []
+    given = _a_project_file_for([side], variables, "states 'point_counts'")
+    return [
+        (
+            f"no file given for the {side} says where it stores its number of points, and DDD "
+            f"takes it to store none; if that is wrong, {given}",
+            None,
+        )
+    ]
+
+
 def _report_rename(
-    old: _Joined,
-    new: _Joined,
+    old: _Named,
+    new: _Named,
     bag: DiagnosticBag,
     location: Location | None,
     *,
@@ -968,9 +1240,9 @@ def _report_reused_names(
 
 
 def _report_addition(
-    new: _Joined, candidate: DataDictionary, bag: DiagnosticBag, location: Location | None
+    new: _Named, candidate: DataDictionary, bag: DiagnosticBag, location: Location | None
 ) -> None:
-    """One object, one member, or one structured variable with no leaf, that the candidate
+    """One object, one member, or one variable no member speaks for, that the candidate
     introduces."""
     bag.add(
         "added-object",
@@ -1244,7 +1516,7 @@ def _bucket_key(entry: Comparable, *, of_a_leaf: bool) -> tuple[object, ...]:
     )
 
 
-def _by_discriminators(added: Sequence[_Joined]) -> dict[tuple[object, ...], list[Comparable]]:
+def _by_discriminators(added: Sequence[_Named]) -> dict[tuple[object, ...], list[Comparable]]:
     """The additions grouped by everything hashable a candidate must agree on.
 
     :func:`_lost_identity_note` asks of every removal which additions are identical to it, and
@@ -1258,12 +1530,12 @@ def _by_discriminators(added: Sequence[_Joined]) -> dict[tuple[object, ...], lis
     Keying on the whole of what is comparable without resolving a referent leaves a bucket
     holding genuine candidates, and :data:`_MOST_CANDIDATES` bounds what is left. Each addition
     is filed twice, once under each reading of the tables, because whether the member fields
-    count is the removal's question and not the addition's. A structured variable with no leaf
-    has no interface to be identical on, and is offered to nobody.
+    count is the removal's question and not the addition's. A structured variable with no leaf,
+    and one left out, have no interface to be identical on, and are offered to nobody.
     """
     buckets: dict[tuple[object, ...], list[Comparable]] = {}
     for new in added:
-        if isinstance(new, ResolvedInstance):
+        if isinstance(new, _WITHOUT_A_LEAF):
             continue
         for of_a_leaf in (False, True):
             buckets.setdefault(_bucket_key(new, of_a_leaf=of_a_leaf), []).append(new)
@@ -1317,7 +1589,7 @@ def _lost_identity_note(
 
 
 def _report_removal(
-    old: _Joined,
+    old: _Named,
     bag: DiagnosticBag,
     location: Location | None,
     candidates: Mapping[tuple[object, ...], Sequence[Comparable]],
@@ -1326,8 +1598,9 @@ def _report_removal(
     baseline_alone: bool,
 ) -> None:
     # What a structured variable might have been renamed to is told by its interface, which a
-    # leaf and an object have and a variable does not: it has no lost identity to point at.
-    if isinstance(old, ResolvedInstance):
+    # leaf and an object have and a variable does not: it has no lost identity to point at. Nor
+    # has a variable left out, whose interface nobody was shown.
+    if isinstance(old, _WITHOUT_A_LEAF):
         notes: list[tuple[str, Location | None]] = []
     else:
         bucket = candidates.get(_bucket_key(old, of_a_leaf=isinstance(old, ResolvedLeaf)), ())
@@ -1337,12 +1610,13 @@ def _report_removal(
             "removed-object", f"'{old.name}' is gone; {_READERS_NOT_KNOWN}", location, notes=notes
         )
     elif baseline_alone and old.owner is None:
-        # What a component read alone does not produce is an input, and its readers are the
-        # component itself: it stops reading something, which harms nobody downstream.
+        # What a side read alone does not produce is an input, and its readers are the components
+        # it lists: they stop reading something, which harms nobody downstream.
+        stop = "components stop" if old.consumers[1:] else "component stops"
         bag.add(
             "removed-input",
-            f"'{old.name}' is no longer read by {', '.join(old.consumers)}; the component "
-            f"stops reading it, which harms nobody",
+            f"'{old.name}' is no longer read by {', '.join(old.consumers)}; the {stop} reading "
+            f"it, which harms nobody",
             location,
             notes=notes,
         )
@@ -1442,8 +1716,12 @@ def _compare_object(
 ) -> None:
     interface = differing(_interface_fields(old, new), old, new)
     references = _compare_references(old, new, variables)
+    producer_shown = _producer_shown(old, new, variables, baseline_alone=baseline_alone)
     volatile, storage = _volatile_read(
-        old, new, differing(_storage_fields(old), old, new), baseline_alone=baseline_alone
+        old,
+        new,
+        _storage_changes(_storage_fields(old), old, new, producer_shown=producer_shown),
+        baseline_alone=baseline_alone,
     )
     if interface or references or volatile:
         spelled = spell_out([*interface, *volatile], old, new) if interface or volatile else ""
@@ -1453,6 +1731,7 @@ def _compare_object(
             f"'{old.name}' is not the same object any more ({both})"
             f"{_read_by(old, baseline_alone=baseline_alone)}",
             location,
+            notes=_counts_note(old, new, interface, variables),
         )
 
     if storage:
@@ -1536,6 +1815,7 @@ def _compare_object(
             new,
             bag,
             location,
+            variables,
             baseline_alone=baseline_alone,
             candidate_alone=candidate_alone,
             candidate_analysed=candidate_analysed,
@@ -1543,12 +1823,11 @@ def _compare_object(
 
     # Compared as it will actually be rather than as it was written: a baseline that
     # simply omits the block is not asking for the object to be dropped from the a2l.
-    if _a2l_before(old, new) != new.a2l.effective:
-        bag.add(
-            "changed-a2l",
-            f"'{old.name}': the a2l entry changed ({_a2l_difference(old, new)})",
-            location,
-        )
+    entry = _a2l_difference(
+        old, new, _a2l_of_the_producer(old, new, variables) if producer_shown else ()
+    )
+    if entry:
+        bag.add("changed-a2l", f"'{old.name}': the a2l entry changed ({entry})", location)
 
 
 def _compare_declaration(
@@ -1556,6 +1835,7 @@ def _compare_declaration(
     new: _Joined,
     bag: DiagnosticBag,
     location: Location | None,
+    variables: _Variables,
     *,
     baseline_alone: bool,
     candidate_alone: bool,
@@ -1587,7 +1867,8 @@ def _compare_declaration(
     component read alone has - and a project's own ``-W missing-producer=ignore`` still
     silences it. An object with no producer on both sides is no change at all - the only thing
     a component dumped on its own holds of every input - and the dictionary cannot say which of
-    the two a dump is.
+    the two a dump is. Nor is a producer that the project shows of what a component read alone
+    only reads (:func:`_producer_shown`).
     """
     if old.owner != new.owner:
         if new.owner is None and new.consumers:
@@ -1602,7 +1883,7 @@ def _compare_declaration(
                     # was never shown, and this is a producer the baseline had.
                     severity=Severity.ERROR if floored else None,
                 )
-        else:
+        elif not _producer_shown(old, new, variables, baseline_alone=baseline_alone):
             bag.add(
                 "changed-owner",
                 f"'{old.name}' is now produced by {new.owner or 'nobody'} "
@@ -1681,8 +1962,12 @@ def _compare_structured(
             continue
         if interface or moved is not None:
             changed.add(old.name)
+        producer_shown = _producer_shown(old, new, variables, baseline_alone=baseline_alone)
         volatile, storage = _volatile_read(
-            old, new, differing(_INSTANCE_STORAGE_FIELDS, old, new), baseline_alone=baseline_alone
+            old,
+            new,
+            _storage_changes(_INSTANCE_STORAGE_FIELDS, old, new, producer_shown=producer_shown),
+            baseline_alone=baseline_alone,
         )
         if interface or volatile or moved is not None:
             readers = _read_by(old, baseline_alone=baseline_alone)
@@ -1706,6 +1991,7 @@ def _compare_structured(
             new,
             bag,
             location,
+            variables,
             baseline_alone=baseline_alone,
             candidate_alone=candidate_alone,
             candidate_analysed=candidate_analysed,
@@ -1754,6 +2040,7 @@ def _compare_constants(
     candidate: DataDictionary,
     bag: DiagnosticBag,
     location: Location | None,
+    variables: _Variables,
 ) -> None:
     """Compare the constants as entries, by name, at the constant.
 
@@ -1764,7 +2051,11 @@ def _compare_constants(
     the size another.
 
     A constant gone is its own id, an error, because a reader that uses the macro no longer
-    builds; a constant that arrived is information, as an object that arrived is.
+    builds; a constant that arrived is information, as an object that arrived is. One that a side
+    lacks for a variable that cannot be compared is neither, and is told with the variable
+    (:func:`_constants_lacked`): it may be there in a file the run was not shown, as where a
+    component declared it itself and has it from a shared file now. Where a variable that is new,
+    or gone, is all that names it, what is said of that one names no constant, and it is told here.
 
     A dictionary of format 3 or older recorded no constants, so against one every constant of
     the candidate would arrive and none could have changed: nothing is compared, as shapes are
@@ -1783,13 +2074,17 @@ def _compare_constants(
                 f"({spell_out(changed, was[name], now[name])})",
                 location,
             )
-    for name in sorted(was.keys() - now.keys()):
+    for name in sorted(
+        was.keys() - now.keys() - _constants_lacked(one.now for one in variables.uncompared)
+    ):
         bag.add(
             "removed-constant",
             f"constant '{name}' is gone; a reader that uses it no longer builds",
             location,
         )
-    for name in sorted(now.keys() - was.keys()):
+    for name in sorted(
+        now.keys() - was.keys() - _constants_lacked(one.was for one in variables.uncompared)
+    ):
         bag.add(
             "added-constant",
             f"constant '{name}' is new in {candidate.name} ({_constant_value(now[name])})",
@@ -1841,15 +2136,22 @@ def _condition_change(
     A component read alone holds no producer of what it reads, so the condition recorded on an
     input of it is the one the component reads the object under, and says nothing of where the
     object is. Added, the component reads less, as one that dropped the input does; replaced or
-    dropped, it may read the object in a build where it did not. That takes a component read
-    alone on both sides, neither producing the object: a producer puts its own condition there,
-    and a project defines every object it holds, one that nobody in it produces too, under the
-    condition of its first declaration, which another component may have stated. Either way the
-    condition recorded says where the object is, and a reader does look for one that is not
-    there.
+    dropped, it may read the object in a build where it did not. That takes both sides read
+    alone, neither producing the object and one component reading it in each: a producer puts its
+    own condition there, and a project defines every object it holds, one that nobody in it
+    produces too, under the condition of its first declaration, which another component may have
+    stated. Either way the condition recorded says where the object is, and a reader does look
+    for one that is not there. The reader is named where it is the same one: the first may have
+    dropped the input and another taken it up, or may go by another name now.
     """
-    if baseline_alone and candidate_alone and old.owner is None and new.owner is None:
-        reader = ", ".join(old.consumers)
+    if (
+        baseline_alone
+        and candidate_alone
+        and old.owner is None
+        and new.owner is None
+        and len(old.consumers) == len(new.consumers) == 1
+    ):
+        reader = old.consumers[0] if old.consumers == new.consumers else "its reader"
         if old.condition is None:
             return "removed-input", (
                 f"{reader} no longer reads it in a build where that condition is false, which "
@@ -1898,8 +2200,35 @@ def _a2l_before(old: Comparable, new: Comparable) -> tuple[bool, str | None, str
     return exported, format_, shown
 
 
-def _a2l_difference(old: Comparable, new: Comparable) -> str:
-    """Name only the a2l properties that actually differ.
+def _a2l_of_the_producer(
+    old: Comparable, new: Comparable, variables: _Variables
+) -> Collection[str]:
+    """What of an a2l entry is no change where the baseline was read without the producer of the
+    variable (:func:`_producer_shown`), since the component it shows did not decide it.
+
+    The format and the name shown of a plain object are its producer's alone; those of a member are
+    its type's, which both sides were given. Whether the a2l carries a variable is every
+    component's to say, and one that asks for it is enough: where the baseline shows one that did,
+    that no component does now is a change, and else what the others said is not known
+    (:attr:`~ddd.unshown.Unshown.exports`). That one does now is no change whoever did: the
+    dictionary has no word of one whose declaration did not resolve. A member goes with its
+    variable, so its own ``export`` speaks for its type only while its variable's is the same.
+    """
+    decided = [] if isinstance(old, ResolvedLeaf) else ["format", "display_identifier"]
+    before, after = (
+        entry.instance if isinstance(entry, ResolvedLeaf) else entry.name for entry in (old, new)
+    )
+    carried = variables.now.carries(after)
+    if variables.was.carries(before) is not carried and (
+        carried or before in variables.was.unasked
+    ):
+        decided.append("export")
+    return decided
+
+
+def _a2l_difference(old: Comparable, new: Comparable, passing_over: Collection[str]) -> str:
+    """Name only the a2l properties that actually differ, but for those of ``passing_over``;
+    nothing where none does.
 
     Rendering the whole record on both sides made a change to one property read as a change
     to all of them: adding a display identifier reported ``export=true -> export=true,
@@ -1918,7 +2247,7 @@ def _a2l_difference(old: Comparable, new: Comparable) -> str:
             new.a2l.effective,
             strict=True,
         )
-        if before != after
+        if before != after and name not in passing_over
     )
 
 

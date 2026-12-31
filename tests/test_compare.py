@@ -4321,7 +4321,7 @@ class TestAVariableThatChangesFormIsOneVariable:
             tree, "old", self.FLAGS, Pump=[declare("output", "Flags", **self.STRUCTURED)]
         )
         new_pump = delivered(tree, "new", Pump=[declare("output", "Flags", **self.PLAIN)])
-        unknown = "; the baseline is one component read alone, so who read it is not known"
+        unknown = f"; {NOT_KNOWN}"
         assert said(old_pump, new_pump, alone=True) == [
             "error[changed-interface]: 'Flags' is not the same object any more "
             f"(form: plain uint8 != structure 'Flags_t'){unknown}",
@@ -5429,10 +5429,7 @@ class TestAComponentFileReadAloneIsGradedByWhatOneFileCanKnow:
         assert [(entry["check"], entry["severity"]) for entry in removed] == [
             ("removed-object", "error")
         ], found
-        assert removed[0]["message"] == (
-            "'Pressure' is gone; the baseline is one component read alone, so who read it is "
-            "not known"
-        )
+        assert removed[0]["message"] == f"'Pressure' is gone; {NOT_KNOWN}"
 
     def test_an_input_dropped_harms_nobody(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
@@ -5663,7 +5660,7 @@ class TestWhatAComponentReadAloneKeepsToItself:
         assert not bag.has_errors
 
 
-NOT_KNOWN = "the baseline is one component read alone, so who read it is not known"
+NOT_KNOWN = "the baseline was read without the rest of its project, so who read it is not known"
 """What a finding about an output of a component read alone says in place of its readers."""
 
 WRAPPED = "condition none became 'defined(FAST)', so"
@@ -6288,7 +6285,8 @@ class TestTheConditionOfAnInputReadAloneIsItsReaders:
     ) -> None:
         """The project the component is taken into, which has the producer, and the component
         itself producing the object now: the condition says in which builds the object is
-        there."""
+        there. The producer the project shows is no change, and the component turned producer is
+        one."""
         old, new = self.versions(tree, self.panel(was), self.panel(now, scope="output"))
         write_tree(
             tree,
@@ -6299,8 +6297,7 @@ class TestTheConditionOfAnInputReadAloneIsItsReaders:
             },
         )
         code, found = self.asked(capsys, "compare", old, tree / "p" / "p.ddd.json")
-        assert (check, severity, message) in found
-        assert {entry[0] for entry in found} == {check, "changed-owner"}, found
+        assert found == [(check, severity, message)]
         assert code == (EXIT_FINDINGS if severity == "error" else EXIT_OK)
         code, found = self.asked(capsys, "check", new, "--standalone", "--baseline", old)
         assert (check, severity, message) in found
@@ -6330,15 +6327,59 @@ class TestTheConditionOfAnInputReadAloneIsItsReaders:
         write_tree(new.parent, {**files, "p.ddd.json": project("Panel", *files, new.name)})
         root = new.with_name("p.ddd.json")
         relaxed = ["-W", "missing-producer=ignore"]
-        for arguments in (
-            ["compare", old, root, *relaxed],
-            ["check", root, "--baseline", old, *relaxed],
-            ["check", root, "--baseline", old, "--standalone"],
-        ):
-            code, found = self.asked(capsys, *arguments)
+        for arguments in (["compare", old, root], ["check", root, "--baseline", old]):
+            code, found = self.asked(capsys, *arguments, *relaxed)
             assert (check, severity, message) in found, (arguments, found)
             assert {entry[0] for entry in found} - {"condition-mismatch"} == {check}, found
             assert code == (EXIT_FINDINGS if severity == "error" else EXIT_OK), arguments
+
+    @pytest.mark.parametrize(
+        ("was", "now", "alone", "beside_another"),
+        [
+            pytest.param(*own.values[:2], own.values[2:], objects.values[2:], id=own.id)
+            for own, objects in zip(CHANGES, OBJECTS, strict=True)
+        ],
+    )
+    def test_a_project_read_alone_holds_the_condition_of_its_one_reader(
+        self,
+        tree: Path,
+        capsys: pytest.CaptureFixture[str],
+        was: str | None,
+        now: str | None,
+        alone: tuple[str, str, str],
+        beside_another: tuple[str, str, str],
+    ) -> None:
+        """A project under ``--standalone`` shows no producer either, so where the component is
+        the one that reads the object there, the condition recorded is the component's own. Where
+        another component of the project reads it as well, on either side, the one recorded may be
+        the other's, and says where the object is."""
+        old, new = self.versions(tree, self.panel(was), self.panel(now))
+        for file, condition in ((old, was), (new, now)):
+            write_tree(
+                file.parent,
+                {
+                    "dash.ddd.json": component(
+                        "Dash", declare("input", "Speed", condition=condition)
+                    ),
+                    "one.ddd.json": project("Panel", file.name),
+                    "two.ddd.json": project("Panel", "dash.ddd.json", file.name),
+                },
+            )
+        gate = ["--standalone", "--baseline"]
+        for baseline in (old, old.with_name("one.ddd.json")):
+            code, found = self.asked(
+                capsys, "check", new.with_name("one.ddd.json"), *gate, baseline
+            )
+            assert (code, found) == (EXIT_OK, [alone]), baseline
+        check, severity, message = beside_another
+        both = message.replace("read by Panel", "read by Dash, Panel")
+        for candidate, baseline, expected in (
+            (new.with_name("two.ddd.json"), old, message),
+            (new.with_name("one.ddd.json"), old.with_name("two.ddd.json"), both),
+        ):
+            code, found = self.asked(capsys, "check", candidate, *gate, baseline)
+            assert found == [(check, severity, expected)]
+            assert code == (EXIT_FINDINGS if severity == "error" else EXIT_OK)
 
     @pytest.mark.parametrize(("was", "now", "check", "severity", "message"), OBJECTS)
     def test_an_archived_candidate_is_taken_for_a_projects(
@@ -6374,8 +6415,7 @@ class TestTheConditionOfAnInputReadAloneIsItsReaders:
                 (
                     "narrowed-condition",
                     "error",
-                    f"'Speed': condition none became 'defined(TURBO)', so {ABSENT}; the baseline "
-                    "is one component read alone, so who read it is not known",
+                    f"'Speed': condition none became 'defined(TURBO)', so {ABSENT}; {NOT_KNOWN}",
                 )
             ],
         )
@@ -6538,6 +6578,23 @@ class TestConstantsAndRastersAreComparedAsEntries:
         assert checks(bag) == ["added-constant"], messages(bag)
         assert "constant 'GAIN' is new in P (2)" in messages(bag)
         self.can_replace(tree, capsys)
+
+    def test_the_constants_gone_and_the_new_ones_are_told_by_name(self, tree: Path) -> None:
+        """Whatever the order their files list them in, and the same in every run."""
+        for side, names in (("old", "ZYXCBA"), ("new", "WVUFED")):
+            constants = [{"name": name, "value": 1} for name in names]
+            write_tree(
+                tree,
+                {
+                    f"{side}.ddd.json": project("P", f"{side}-c.ddd.json"),
+                    f"{side}-c.ddd.json": {"constants": constants},
+                },
+            )
+        bag = verdict(resolve(tree, "old.ddd.json"), resolve(tree, "new.ddd.json"))
+        assert [(found.check, found.message.split("'")[1]) for found in bag] == [
+            *(("removed-constant", name) for name in "ABCXYZ"),
+            *(("added-constant", name) for name in "DEFUVW"),
+        ]
 
     @pytest.mark.parametrize(
         ("was", "now", "said"),

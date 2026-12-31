@@ -203,8 +203,9 @@ component may state it again to override that default for the curves, maps and a
 defines* - the producing declaration, exactly as a component's
 :doc:`raster <file_formats/rasters>` does. A reader of the object never influences it. A
 component read on its own - a standalone ``ddd dump``, ``list`` or ``generate`` of a
-component file - has no project to take a default from, so its tables resolve to
-``"none"`` unless the component states the key itself.
+component file - has no project to take a default from, so its tables resolve to ``"none"`` unless
+the component states the key itself. Comparing such a component with a project names the tables of
+which nobody said it (``uncompared-point-counts``, in :doc:`comparing_deliveries`).
 
 A table resolved to ``"leading"`` is declared flat, counts first, in its own datatype:
 

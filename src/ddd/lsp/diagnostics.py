@@ -236,7 +236,7 @@ def _run(
             # What `deliveries.read_dictionary` makes of a side of a comparison given as a
             # description, made by the same function: a run of the checks over a project and a
             # read of it as a delivery resolve the same things.
-            resolved = Resolved.described(workspace, analyze(workspace, bag))
+            resolved = Resolved.described(workspace, analyze(workspace, bag), bag.policy)
     except PluginError as error:
         # A hook or a model raising is a defect of the plugin, not of the project: ``ddd
         # check`` reports it as a usage error, but the server promises findings and never an

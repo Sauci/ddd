@@ -48,7 +48,9 @@ types.
 The checks refuse a name that is a keyword of ASAP2, and warn of an initial value outside its
 object's limits and of an axis that states another unit than its input.  A delivery that renamed an
 object a component reads, or added a condition to it, cannot replace its baseline now, where `ddd
-compare` only warned.  A condition no preprocessor takes is refused where it is written, and a call
+compare` only warned.  A component compared by its file alone names the variables that cannot be
+compared without the files it shares, and fails on them, where it passed over them.
+A condition no preprocessor takes is refused where it is written, and a call
 the cmake module cannot honour fails the configure.  The a2l states derived limits that reach the
 largest raw value, and takes a project's own text at the head of its `MODULE`; each component's
 header has an include guard of its own.  A conversion may list its points, a thermistor's or a flow
@@ -304,6 +306,13 @@ A delivery comparison:
     and the Compare tab read a component file given as the candidate as a project's file, so a
     supplier comparing two versions of a component with inputs uses `ddd check --baseline
     --standalone`, the command that takes the option.
+  - "A comparison names the variables of a component it cannot compare":
+    `ddd check --standalone --baseline` exits 1 over a component file that names a type, a size, an
+    axis or a measurement no file given declares, the same file on both sides included: give it a
+    project file for each side that lists the component and the files it shares, declare in the
+    component what is its own, or relax `uncompared-object`; and a project file given so is graded
+    as a component read alone, so an output it dropped, renamed, put under a condition or made
+    `volatile` now stops it, and an input it dropped no longer does.
   - "A broken baseline withholds nothing, a description baseline takes the project's relaxations": a
     baseline error a project relaxes no longer appears in its comparisons, and a script that matched
     the lone refusal of a broken baseline now finds the rest of the report after it; and a json that
@@ -1830,7 +1839,8 @@ A build of DDD from its sources, and a release of it:
 
 * **An output a component drops or changes is graded as one somebody reads, an input it stops
   reading stops nothing, and a component is read the same way by every command.**  A baseline that
-  is one component file is a component read alone, so who read its objects is not known, and every
+  is one component file is a component read alone, and so is one read under `--standalone`, such as
+  a project file of a component and the files it shares.  Who read its objects is unknown, and every
   grade that waits on a reader takes an output of it as read, with a message that does not claim to
   know a reader.  Gone, such an output is now `removed-object`, an error, where it was the warning
   `removed-unused-object`.  Renamed with its id kept, given a condition or another one, or turned
@@ -1841,7 +1851,7 @@ A build of DDD from its sources, and a release of it:
   object it declares `local` keeps the grades of an object nobody reads, and an input it stopped
   reading is the new info `removed-input`, where it was a `removed-object` error stopping a
   component that reads less.  An input it put under a condition is `removed-input` as well, where
-  the candidate is one component file too, its next version, and does not produce the object: the
+  the candidate is read alone too, its next version, and does not produce the object: the
   condition is then the component's own, the builds it reads the object in and not those the object
   is there in, so one replaced by another, or dropped, is `changed-condition`, and none is
   `narrowed-condition`.  A project defines every object it holds, one that nobody there produces
@@ -1849,7 +1859,10 @@ A build of DDD from its sources, and a release of it:
   `ddd check --baseline` without `--standalone` and the Compare tab now read such a baseline under
   the floor `ddd check --standalone` reads a component under, as `check --baseline --standalone`
   did, so an input nobody produces is no longer carried as an error of the baseline: a project
-  checked against a component file with an input exited 1 on it, and exits 0.  A component file
+  checked against a component file with an input exited 1 on it, and exits 0.  What only a producer
+  states of such an input - the initial value, the section, the raster, how the a2l shows it, and
+  that it is the producer - the project shows for the first time, and no finding is made of it; that
+  the project leaves out of the a2l what the component asked for is still told.  A component file
   given as the candidate is read as a project's file, so a supplier comparing two versions of a
   component with inputs uses `ddd check --baseline --standalone`, the command that takes the option.
   An archived `ddd dump --standalone` carries no mark of how it was read, and is graded as the
@@ -1858,6 +1871,28 @@ A build of DDD from its sources, and a release of it:
   `removed-object` now, and a supplier whose gate passed the rename, the condition, the `volatile`
   or the wider range of an output, and stops or warns on it now, relaxes the new id for that
   delivery.
+
+* **A comparison names the variables of a component it cannot compare.**  A component names types,
+  sizes, axes and measurements that other files declare, and a variable that needs one of them has
+  no size or no datatype where the component is read without those files.  It was left out of both
+  sides without a word, so `ddd check --standalone --baseline` answered "ok" where such a variable
+  had another datatype, another size or other members, and where it was gone.  Each is now the new
+  error `uncompared-object`, naming what no file given declares, for two versions that read the same
+  as well, since what they name may have changed behind them.  To have it compared, give
+  `ddd check --standalone --baseline` a project file for each side that lists the component and the
+  files it shares; a type or a constant that is the component's own may be declared in the
+  component.  A project that the component is taken into is checked in the same way against that
+  project file, with a plain `ddd check` of the project beside it, since the option holds back the
+  checks that need every component.  A constant that the component declared itself, and takes from a
+  shared file now for such a variable, is neither gone nor new.  Where a table stores its number of
+  points is the project's to say as well, `point_counts`, and a component that does not say it is
+  taken to store none.  A project that stores them is `changed-interface` at each table, as before,
+  with a note now that says what the component was taken to store, and what to give if that is
+  wrong; where neither side stores them, and one of the two says nothing of it, the new info
+  `uncompared-point-counts` names the tables of that one.  Migrating costs a supplier whose gate
+  checks such a component by its file alone one of the first two, or `-W uncompared-object=ignore`,
+  under which such a variable is told to be gone, new or renamed, and nothing else is said of it:
+  against an archived dictionary, not even that.
 
 * **A producer lost is `missing-producer`, said once, where the baseline had one.**  A dictionary
   dumped from a project that failed is written all the same, and an object it holds with readers and

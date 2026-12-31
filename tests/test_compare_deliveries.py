@@ -468,6 +468,30 @@ class TestAComponentBaselineReadAlone:
         assert len(removed) == 1
         assert "no component read it" not in removed[0]["message"]
 
+    def test_the_tab_names_a_variable_the_file_alone_does_not_resolve(self, tmp_path: Path) -> None:
+        """As the commands do, and as an error that refuses the candidate: the size of ``Temps`` is
+        a constant of a file the project has and the baseline came without."""
+        temps = component("B", declare("output", "Temps", dimensions=["N"]))
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("B", "b.ddd.json", "n.ddd.json"),
+                "n.ddd.json": {"constants": [{"name": "N", "value": 4}]},
+                "b.ddd.json": temps,
+                "baseline.ddd.json": temps,
+            },
+        )
+        session = Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+        api = Api(session, tmp_path / "p.ddd.json", wait_seconds=0.05)
+        reply = get(api, "/api/compare", baseline=posix(tmp_path, "baseline.ddd.json"))
+        assert (reply.body["verdict"], reply.body["own_errors"]) == (False, 0)
+        (refused,) = [f for f in reply.body["findings"] if f["severity"] == "error"]
+        assert (refused["check"], refused["message"]) == (
+            "uncompared-object",
+            "'Temps' cannot be compared: no file given for the baseline declares the constant 'N'",
+        )
+
     def test_the_three_refuse_a_project_that_leaves_a_reader_without_its_object(
         self, tmp_path: Path
     ) -> None:

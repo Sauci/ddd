@@ -448,15 +448,17 @@ back the checks that need the rest of the project - which is what lets a supplie
 component long before an integrator ever sees it. With ``--baseline`` the gate compares that
 component with its predecessor, and what it can know is what one file shows: an output a
 component drops, renames, puts under a new condition or turns ``volatile`` fails that gate,
-whoever reads it, and the limits of a measurement it widens are warned of, while an input it
-stops reading, in every build or in those a new condition leaves out, does not fail it. That
-holds when the baseline is the component file itself; an archived dump of a component carries
-no mark of how it was read, and :doc:`comparing_deliveries` says what that costs.
-``ddd generate`` takes no ``--standalone``: generating from a component is generating the c
-and the a2l of a project of one, and the inputs nobody produces there are errors that stop
-the run. A supplier who wants the files anyway asks for them with ``--force``, which the errors of
-the analysis allow and those of reading or validating a file do not, or silences the checks it has
-decided about with ``-W``.
+whoever reads it, and the limits of a measurement it widens are warned of, while an input it stops
+reading, in every build or in those a new condition leaves out, does not fail it. A variable whose
+type, size or axis another file declares fails it too, since what it was and is cannot be known from
+the component's file: a project file listing the component and the files it shares, given for both
+sides, has it compared. That holds when the baseline is the component file or such a project file;
+an archived dump of a component carries no mark of how it was read, and :doc:`comparing_deliveries`
+says what that costs. ``ddd generate`` takes no ``--standalone``: generating from a component is
+generating the c and the a2l of a project of one, and the inputs nobody produces there are errors
+that stop the run. A supplier who wants the files anyway asks for them with ``--force``, which the
+errors of the analysis allow and those of reading or validating a file do not, or silences the
+checks it has decided about with ``-W``.
 
 The ``-t`` of the c-rendering artefacts has no default at all: an invocation that renders c
 without it is refused rather than falling back to templates of DDD's own.

@@ -555,4 +555,6 @@ leans on the project only for its sections, its rasters and one shared size:
 That run counts three of the file's four variables. It leaves out ``PressureTrend``, which is
 dimensioned by the shared size: the file does not declare that size, so the declaration is
 dropped from the dictionary. ``--standalone`` alone does not say so; the same run with
-``-W unknown-constant=warning`` names the variable.
+``-W unknown-constant=warning`` names the variable. With ``--baseline`` the run names it as well, as
+an error, because a variable without a size cannot be compared: see
+:ref:`comparing-a-component-on-its-own`.

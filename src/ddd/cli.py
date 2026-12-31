@@ -1217,8 +1217,9 @@ def _add_standalone_argument(parser: argparse.ArgumentParser, verb: str) -> None
         "--standalone",
         action="store_true",
         help=(
-            f"{verb} a component on its own: hold back the checks that need every component "
-            "of a project, as the editor does for a file no build claims; -W still applies"
+            f"{verb} a component on its own, given as its file or as a project file that lists it "
+            "and the files it shares: hold back the checks that need every component of a project, "
+            "as the editor does for a file no build claims; -W still applies"
         ),
     )
 
@@ -2855,7 +2856,7 @@ def _analyze_read(
         # A plugin hook that raises is a usage error naming the plugin (SPEC.md section 3.11); the
         # findings collected before the hook ran are the project's, and are printed first.
         dictionary = analyze(workspace, bag)
-    return Resolved.described(workspace, dictionary), bag, True
+    return Resolved.described(workspace, dictionary, policy), bag, True
 
 
 def _refuse_a_directory(path: Path, option: str) -> None:

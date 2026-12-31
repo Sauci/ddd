@@ -1751,7 +1751,10 @@ it gave up: bytes written under a file’s old stamp (<code class="docutils lite
 names, such as a baseline. Each gives the analysis 30 s (<code class="docutils literal notranslate"><span class="pre">CHANGE_ANALYSIS_WAIT_MS</span></code>), within the
 journey’s minute. A journey that fails because the system had no buffer space for a connection of
 the browser’s (<code class="docutils literal notranslate"><span class="pre">net::ERR_NO_BUFFER_SPACE</span></code>) has how the machine’s sockets stand, as Windows’ own
-<code class="docutils literal notranslate"><span class="pre">netsh</span></code> and <code class="docutils literal notranslate"><span class="pre">netstat</span></code> tell it, attached to its result (<code class="docutils literal notranslate"><span class="pre">socketsAttached</span></code>).</p>
+<code class="docutils literal notranslate"><span class="pre">netsh</span></code> and <code class="docutils literal notranslate"><span class="pre">netstat</span></code> tell it, attached to its result (<code class="docutils literal notranslate"><span class="pre">socketsAttached</span></code>). Chromium itself
+brings that about: it asks Windows for a random port for each connection, and Windows refuses one
+now and then though thousands are free. <code class="docutils literal notranslate"><span class="pre">SWITCHED_OFF</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/playwright.config.ts</span></code>, has the
+journeys’ browser ask for none.</p>
 <p><code class="docutils literal notranslate"><span class="pre">openedGui</span></code>, a fixture beside <code class="docutils literal notranslate"><span class="pre">copiedGui</span></code>, serves a copy of the demo as a reader’s own <code class="docutils literal notranslate"><span class="pre">ddd</span>
 <span class="pre">gui</span></code> serves it: started without <code class="docutils literal notranslate"><span class="pre">--no-browser</span></code>, so that it opens a browser, with the
 <code class="docutils literal notranslate"><span class="pre">BROWSER</span></code> variable naming a program of the fixture’s own. Python’s <code class="docutils literal notranslate"><span class="pre">webbrowser</span></code> runs that

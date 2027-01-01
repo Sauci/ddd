@@ -2227,8 +2227,9 @@ def report_validation_error(
     document: Any = None,
     model: type[BaseModel] | None = None,
 ) -> None:
-    """One ``schema`` finding per place, in DDD's words (:func:`ddd.models.refusals.refusals`);
-    ``prefix`` is the pointer of a nested document.
+    """One ``schema`` finding per place, in DDD's words (:func:`ddd.models.refusals.refusals`), or
+    one for each value that the model made of the one there; ``prefix`` is the pointer of a nested
+    document.
 
     ``document`` is the data that was validated, that object and no copy of it, so that the pointer
     can tell a key of it from the name of a union branch; without it the shape of each segment

@@ -2226,13 +2226,15 @@ class TestPointersWithPunctuation:
         bag = self._under_a_definition(tree, {name: 1})
         assert f"definition.extensions.{name}: error[schema]" in messages(bag), messages(bag)
 
-    def test_two_malformed_blocks_in_one_definition_are_two_findings(self, tree: Path) -> None:
-        """One finding per place, and these are two places: the reader who fixes the first
-        must not run again to meet the second."""
+    def test_two_malformed_blocks_in_one_definition_are_each_told(self, tree: Path) -> None:
+        """By their names and by what they hold: the reader who fixes the first must not run again
+        to meet the next."""
         bag = self._under_a_definition(tree, {"a-b": 1, "c-d": 2})
-        assert len(bag) == 2, messages(bag)
-        assert "definition.extensions.a-b: error[schema]" in messages(bag), messages(bag)
-        assert "definition.extensions.c-d: error[schema]" in messages(bag), messages(bag)
+        assert len(bag) == 4, messages(bag)
+        for name in ("a-b", "c-d"):
+            at = f"definition.extensions.{name}: error[schema]: "
+            assert f"{at}String should match pattern" in messages(bag), messages(bag)
+            assert f"{at}Input should be an object" in messages(bag), messages(bag)
 
     def test_two_blocks_named_after_variants_are_two_findings(self, tree: Path) -> None:
         bag = self._under_a_definition(tree, {"map": [1], "axis": [2]})
@@ -2245,16 +2247,18 @@ class TestPointersWithPunctuation:
         bag = self._under_a_definition(tree, {"aa": 1, "bb": 2})
         assert len(bag) == 2, messages(bag)
 
-    def test_two_malformed_blocks_on_the_project_are_two_findings(self, tree: Path) -> None:
+    def test_two_malformed_blocks_on_the_project_are_each_told(self, tree: Path) -> None:
         write_tree(
             tree,
             {"project.ddd.json": {"project": {"name": "P", "extensions": {"a-b": 1, "c-d": 2}}}},
         )
         bag = DiagnosticBag()
         load_workspace(tree / "project.ddd.json", bag)
-        assert len(bag) == 2, messages(bag)
-        assert "project.extensions.a-b: error[schema]" in messages(bag), messages(bag)
-        assert "project.extensions.c-d: error[schema]" in messages(bag), messages(bag)
+        assert len(bag) == 4, messages(bag)
+        for name in ("a-b", "c-d"):
+            at = f"project.extensions.{name}: error[schema]: "
+            assert f"{at}String should match pattern" in messages(bag), messages(bag)
+            assert f"{at}Input should be an object" in messages(bag), messages(bag)
 
 
 SHAPED_PLUGIN = '''
@@ -5244,7 +5248,7 @@ class TestThePlaceHasNoKindOfAPluginS:
             ),
             (
                 {"wide_or_not": {"type": "wide", "wide": {"type": "wide", "wide": {}, "size": 3}}},
-                "wide_or_not.wide.size: Field required",
+                'wide_or_not.wide.size: the key "bits": Field required',
             ),
         ],
         ids=[
@@ -5275,7 +5279,7 @@ class TestThePlaceHasNoKindOfAPluginS:
         [
             (
                 {"models": {"type": "wide", "wide": {}, "size": 3}},
-                "models.size: Field required",
+                'models.size: the key "bits": Field required',
             ),
             (
                 {"or_wide": {"wide": {"size": {"adc": 1}}}},
@@ -6312,6 +6316,16 @@ class TestTheMappingFormOfEnumerators:
             bag
         )
 
+    def test_a_bad_name_and_a_bad_value_of_one_entry_are_two_findings(self, tree: Path) -> None:
+        """As they are in the list form, where each has a key of its own. The name was told alone,
+        and the value once the name was right."""
+        found = messages(self._with(tree, {"1bad": "x"})).splitlines()
+        at = "definition.conversion.enumerators.1bad: error[schema]: "
+        assert [line.partition(at)[2].partition(" (got: ")[2] for line in found] == [
+            '"1bad")',
+            '"x")',
+        ]
+
     def test_the_second_entry_is_located_at_the_second_key(self, tree: Path) -> None:
         """The i-th key, not the first: a mapping keeps the order it was written in."""
         bag = self._with(tree, {"A": 0, "B": "x"})
@@ -6323,6 +6337,19 @@ class TestTheMappingFormOfEnumerators:
         assert "definition.conversion.enumerators[1].value: error[schema]" in messages(bag), (
             messages(bag)
         )
+
+
+def test_a_bad_name_of_an_extension_and_a_bad_block_are_two_findings(tree: Path) -> None:
+    """Both are at the name, where the file has them. The name was told alone, and the block once
+    the name was right."""
+    write_tree(tree, {"a.ddd.json": component("A", declare("local", "X", extensions={"Bad": 1}))})
+    bag = DiagnosticBag()
+    assert load_workspace(tree / "a.ddd.json", bag) is None
+    at = "definition.extensions.Bad: error[schema]: "
+    assert [line.partition(at)[2] for line in messages(bag).splitlines()] == [
+        "String should match pattern '^[a-z][a-z0-9_]*$' (got: \"Bad\")",
+        "Input should be an object (got: 1)",
+    ]
 
 
 class TestWhereAWildcardIncludeStartsWalking:

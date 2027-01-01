@@ -65,9 +65,16 @@ class _Place(NamedTuple):
     """What each step from here is told as and comes to, by the step as pydantic writes it."""
 
 
-def with_kinds(locations: Collection[tuple[int | str, ...]], model: type[BaseModel]) -> list[Way]:
+def with_kinds(
+    locations: Collection[tuple[int | str, ...]],
+    model: type[BaseModel],
+    like_a_type: Callable[[str], bool] = lambda _: False,
+) -> list[Way]:
     """``locations``, all that ``model`` refused of one value, with each step that may name a kind
-    as a :class:`Kind`, and each that can only name a type as :class:`Tried`.
+    as a :class:`Kind`, and each that names a type as :class:`Tried`. Where the schema does not
+    tell the name of a type from a key, it is the former if it looks ``like_a_type``: in a value
+    that may also be an object with keys of any name, and in one that a validator of the plugin's
+    own hands to another model.
 
     They are followed through the schema of the model, step by step, each place of it once. Where a
     value may be of several types, pydantic puts what it calls the one it tried on the way, and all
@@ -95,8 +102,8 @@ def with_kinds(locations: Collection[tuple[int | str, ...]], model: type[BaseMod
                 if Kind in sorts:
                     objects = _come_to(nodes, named, of_any_kind=True)
                     told = Kind(step, functools.cache(functools.partial(_knows, objects)))
-                elif sorts == {Tried} and isinstance(step, str):
-                    told = Tried(step)
+                elif isinstance(step, str) and sorts != {None}:
+                    told = Tried(step) if sorts == {Tried} or like_a_type(step) else step
                 # The elements of an array are one place of the schema, whichever their indexes.
                 below = places.setdefault(tuple(map(id, nodes)), _Place(nodes, {}))
                 place.under[step] = told, below
@@ -168,6 +175,9 @@ def _held(node: Any, step: int | str) -> list[tuple[type[Kind | Tried] | None, A
     else:
         items = node.get("items_schema")
         below = items if isinstance(items, list) else [items]
+        if len(below) > 1:
+            # Each element of the array has a type of its own.
+            below = below[step : step + 1]
     return [(None, each) for each in below if each]
 
 

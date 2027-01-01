@@ -1656,6 +1656,78 @@ class TestAWildcardThatStartsOrStopsMatching:
         globals_c = story.images() / "ddd" / "img" / "ddd_globals.c"
         assert "LateCount" in globals_c.read_text(encoding="utf-8")
 
+    @staticmethod
+    def follows(root: Path, pattern: str, directory: Path) -> None:
+        """A project in ``root`` finds the descriptions of ``directory`` by ``pattern``: one when it
+        is configured, and then the next build takes in a second, and the one after has nothing to
+        do."""
+
+        def describe(name: str) -> None:
+            described = {"component": {"name": name, "interface": [declare("local", f"{name}s")]}}
+            file = directory / f"{name.lower()}.ddd.json"
+            file.write_text(json.dumps(described), encoding="utf-8")
+
+        describe("Early")
+        includes = ("components/*.ddd.json", pattern)
+        story = Story(root, Shape(project=True, registered=False, includes=includes), "Ninja")
+        assert story.build().code == 0
+        describe("Late")
+        started = story.build()
+        assert started.code == 0 and started.generated(), started.output
+        globals_c = story.images() / "ddd" / "img" / "ddd_globals.c"
+        assert "Lates" in globals_c.read_text(encoding="utf-8")
+        assert story.build().did_nothing()
+
+    @pytest.mark.parametrize(
+        ("pattern", "directory"),
+        [
+            pytest.param("../shared/*.ddd.json", "a [1]/shared", id="a wildcard"),
+            pytest.param("../shared/**/*.ddd.json", "a [1]/shared/deeper", id="a recursive one"),
+            pytest.param("./..//../shared/*.ddd.json", "shared", id="two up, in more words"),
+        ],
+    )
+    def test_so_is_what_an_include_finds_that_goes_up_from_it(
+        self, tmp_path: Path, pattern: str, directory: str
+    ) -> None:
+        """A glob finds no ``..`` in a directory whose name it has to read as a pattern."""
+        (tmp_path / directory).mkdir(parents=True)
+        self.follows(tmp_path / "a [1]" / "proj [v2]", pattern, tmp_path / directory)
+
+    def test_what_is_found_behind_a_link_is_watched(self, tmp_path: Path) -> None:
+        """A wildcard of its own before the two stars leads through one, here as in the tool."""
+        (tmp_path / "elsewhere" / "deeper").mkdir(parents=True)
+        (tmp_path / "checkout" / "parts").mkdir(parents=True)
+        directory_link(tmp_path / "checkout" / "parts" / "pump", tmp_path / "elsewhere")
+        pattern = "parts/*/**/*.ddd.json"
+        self.follows(tmp_path / "checkout", pattern, tmp_path / "elsewhere" / "deeper")
+
+    @pytest.mark.parametrize(
+        ("pattern", "directory"),
+        [
+            pytest.param("parts/[^a]*/**/*.ddd.json", "parts/air", id="a set of characters"),
+            pytest.param("parts/*/./**/*.ddd.json", "parts/air", id="a dot behind a wildcard"),
+        ],
+    )
+    def test_what_cmake_reads_otherwise_than_the_tool_is_watched(
+        self, tmp_path: Path, pattern: str, directory: str
+    ) -> None:
+        """``[^a]`` is any character but that one to a glob of CMake, and one of the two to the
+        tool; and a glob finds no ``.`` behind a wildcard."""
+        (tmp_path / directory).mkdir(parents=True)
+        self.follows(tmp_path, pattern, tmp_path / directory)
+
+    def test_no_link_below_two_stars_is_followed(self, tmp_path: Path) -> None:
+        """CMake would warn at every build of one that leads back up."""
+        shape = Shape(project=True, registered=False, includes=("components/**/*.ddd.json",))
+        root = tmp_path / "checkout"
+        (tmp_path / "elsewhere").mkdir()
+        (root / "components").mkdir(parents=True)
+        directory_link(root / "components" / "linked", tmp_path / "elsewhere")
+        story = Story(root, shape, "Ninja")
+        assert story.build().code == 0
+        (tmp_path / "elsewhere" / "other.ddd.json").write_text("{}", encoding="utf-8")
+        assert story.build().did_nothing()
+
     def test_a_missing_include_is_a_warning_and_no_reason_to_refuse_to_configure(
         self, tmp_path: Path
     ) -> None:
@@ -5354,7 +5426,7 @@ target_link_libraries(owner PUBLIC outer)
     def test_no_variable_of_a_project_matters(self, tmp_path: Path) -> None:
         """A cache variable is found by whatever reads its name without having set it. The project
         has one of each word that this part of the module says, but for the names into which it
-        reads properties that nothing may have set, and for two that stop another part."""
+        reads properties that nothing may have set."""
         module = (ROOT / "cmake" / "Ddd.cmake").read_text(encoding="utf-8")
         part = module[module.index("function(_ddd_await_packages)") :]
         part = part[: part.index("function(_ddd_serve_late_component")]
@@ -5364,7 +5436,7 @@ target_link_libraries(owner PUBLIC outer)
             if not word.startswith(("its_", "is_"))
         }
         assert {"images", "names", "registered"} < words
-        names = sorted(words - {"images", "names"} | {"more_img"})
+        names = sorted(words | {"more_img"})
         of_the_project = f"""foreach(name IN ITEMS {" ".join(names)})
   set(${{name}} "?;No::Where;img;apart;hal;library;img_ddd_headers;apart_ddd_headers;\
 ${{CMAKE_SOURCE_DIR}}/wrapped;${{CMAKE_BINARY_DIR}}/wrapped" CACHE INTERNAL "")
@@ -6237,6 +6309,21 @@ cmake_language(DEFER CALL cmake_language DEFER CALL cmake_language DEFER CALL re
             "tool": ["tool", "project", "shared", "shared_too", "vendor"],
         }
         assert reasons == []
+
+    def test_a_project_says_what_the_headers_of_such_a_unit_test_search_first(
+        self, tree: Path
+    ) -> None:
+        """Nothing tells there which of two headers of one name the components were compiled with.
+        What is generated for the test finds the one registered first, and a line of the project
+        has it find the other."""
+        given = self.HANDED.replace("TEMPLATE_", "PROJECT given.ddd.json TEMPLATE_")
+        line = self.STATED.replace("img", "test").format("BEFORE INTERFACE dirs/project")
+        for pieces, searched in (
+            ((self.PAIR, given, self.TESTED), ["test", "vendor", "project"]),
+            ((self.PAIR, given, self.TESTED, line), ["project", "test", "vendor"]),
+            ((self.PAIR, self.TESTED, line, given), ["project", "test", "vendor"]),
+        ):
+            assert self.configured(tree, *pieces) == ({"img": ["img"], "test": searched}, [])
 
     def test_an_image_given_a_project_has_nothing_to_put_in_order(self, tree: Path) -> None:
         """Its headers carry nothing of a component. So those that are compiled against them search
@@ -9190,6 +9277,73 @@ add_executable(img main.c)
             f"-DDDD_EXECUTABLE={tool.as_posix()}",
             *compiler(),
         )
+
+
+class TestAVariableOfTheProjectNamedLikeOneOfTheModule:
+    """An option of a project may have the name of a variable of the module, ``images`` say.
+
+    CMake finds a cache variable, as an option is one, by whatever reads its name where nothing has
+    set it. ``get_property()`` takes its variable away where the property is not set, and ``set()``
+    does where it is given an empty list without quotes. So an option called ``images`` or ``names``
+    stopped the configure, on a target ``ON``, and one called ``generate_options`` had the tool
+    called with an argument ``ON``.
+    """
+
+    MODULE = (ROOT / "cmake" / "Ddd.cmake").read_text(encoding="utf-8")
+    FOR_WHAT_MAY_BE_UNSET = ("its_", "is_")
+    """How the names begin into which it reads a property all the same, since no option has one."""
+
+    @staticmethod
+    def written(story: Story) -> dict[str, str]:
+        """What a configure leaves for the build: its rules, and the files of the module."""
+        rules = story.build_dir / "build.ninja"
+        files = [path for path in (story.build_dir / "ddd").rglob("*") if path.is_file()]
+        return {path.as_posix(): path.read_text(encoding="utf-8") for path in (rules, *files)}
+
+    @pytest.mark.parametrize(
+        "shape",
+        [
+            pytest.param(Shape(), id="collected", marks=pytest.mark.needs_cmake_3_30),
+            pytest.param(
+                Shape(address_map=True),
+                id="with an address map",
+                marks=pytest.mark.needs_cmake_3_30,
+            ),
+            pytest.param(
+                Shape(project=True, registered=False, includes=("components/*.ddd.json",)),
+                id="given a project",
+            ),
+        ],
+    )
+    def test_the_build_is_what_it_is_without_them(self, tmp_path: Path, shape: Shape) -> None:
+        """The project has one of each word that the module says, but for the names above."""
+        words = set(re.findall(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+)*\b", self.MODULE))
+        assert {"images", "names", "generate_options"} < words
+        names = sorted(word for word in words if not word.startswith(self.FOR_WHAT_MAY_BE_UNSET))
+        story = Story(tmp_path, shape, "Ninja")
+        without = self.written(story)
+        shutil.rmtree(story.build_dir)
+        listing = tmp_path / "CMakeLists.txt"
+        head, included, tail = listing.read_text(encoding="utf-8").partition("include(Ddd)\n")
+        options = f"""foreach(name IN ITEMS {" ".join(names)})
+  option(${{name}} "" ON)
+endforeach()
+"""
+        listing.write_text(head + included + options + tail, encoding="utf-8")
+        story.reconfigure()
+        assert self.written(story) == without
+
+    def test_it_reads_a_property_into_no_other_name(self) -> None:
+        """But by a function of its own, which leaves the variable empty, or to ask whether the
+        property is set."""
+        read = re.findall(r"^ *get_property\((\S+) (.*)\)$", self.MODULE, re.MULTILINE)
+        assert ("is_multi_config", "GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG") in read
+        assert [
+            name
+            for name, asked in read
+            if not name.startswith((*self.FOR_WHAT_MAY_BE_UNSET, "_ddd_"))
+            and not asked.endswith(" SET")
+        ] == []
 
 
 class TestTheOldestCMake:

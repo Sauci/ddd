@@ -3853,7 +3853,8 @@ and not its model, leaves the dictionary as it was and still reaches it a build 
 Makefile generator the build after either is right, and a clean leaves a plugin's files under
 either generator. With `PROJECT` each `includes` entry is also globbed with `CONFIGURE_DEPENDS`,
 those of the projects it includes among them, so that a file a wildcard starts or stops matching
-runs the configure step, and the list of the files the project is made of, which the configure step
+runs the configure step, unless it is found through a link below a `**`, or by a `.` or a `..`
+behind a wildcard; and the list of the files the project is made of, which the configure step
 keeps in the build tree, as `<stem>_ddd_sources.txt` and rewrites only when it differs, is an input
 of the generation: the build after a file left a wildcard regenerates, and the one after has nothing
 to do. A relative entry is read from the directory of the file naming it whatever characters that

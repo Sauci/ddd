@@ -6786,7 +6786,14 @@ class TestWhomTheHeadersReachAndWhoseUsageTheyCarry:
                 "``BEFORE``, to have it searched first, is not among that: state it on those of "
                 "the test as well",
                 "The headers of an image whose components are all compiled without generated ones "
-                "keep the order of the registrations",
+                "keep the order of the registrations. So do those of a unit test whose product is "
+                "given a ``PROJECT``, unless a component of the test, a fake say, is compiled "
+                "against them",
+                "Where a component that links the package is registered before the one that "
+                "publishes the project's header, what is generated for the test finds the "
+                "package's then, and nothing says so. Have the project's searched first, with "
+                "``target_include_directories(<stem>_ddd_headers BEFORE INTERFACE config)`` after "
+                "that call",
                 "A compiler does not warn of what is in the headers of a system directory. "
                 "``<stem>_ddd_headers`` lists those of packages as plain ones, so it does where it "
                 "compiles the generated definitions, and ``-Werror`` makes an error of it: name "

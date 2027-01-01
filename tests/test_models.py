@@ -12,10 +12,11 @@ import time
 from collections import OrderedDict
 from collections.abc import Sequence
 from copy import deepcopy
+from datetime import date
 from fractions import Fraction
 from math import inf, ulp
 from pathlib import Path
-from typing import Annotated, Any, ClassVar, Final, Literal, TypedDict
+from typing import Annotated, Any, ClassVar, Final, Literal, Self, TypedDict
 
 import jsonschema
 import pytest
@@ -24,6 +25,7 @@ from pydantic import (
     AliasPath,
     BaseModel,
     BeforeValidator,
+    ConfigDict,
     Discriminator,
     Field,
     PlainValidator,
@@ -32,7 +34,9 @@ from pydantic import (
     TypeAdapter,
     ValidationError,
     create_model,
+    model_validator,
 )
+from pydantic.dataclasses import dataclass
 from pydantic_core import PydanticCustomError
 
 from conftest import (
@@ -3863,6 +3867,330 @@ class Pwm(BaseModel):
 
 
 type Pin = Annotated[Adc | Pwm, Field(discriminator="type")]
+
+
+class Line(BaseModel):
+    """A line of a port, which a plugin reads from a text such as ``"PA7"``."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    port: Literal["A", "B"]
+    bit: int = Field(le=15)
+
+
+class Gpio(Line):
+    type: Literal["gpio"]
+
+
+class Taken(Line):
+    @model_validator(mode="after")
+    def refuse(self) -> Self:
+        raise ValueError("this line is taken")
+
+
+@dataclass(config=ConfigDict(extra="forbid"))
+class Wire:
+    port: str
+    bit: int
+
+
+class Timed(BaseModel):
+    time: int = Field(alias="sample-time")
+    number: int = Field(alias="int", le=15)
+
+
+def parts(text: Any) -> Any:
+    """``text`` as a line, less what it does not have. What is no text is handed on as it is."""
+    if not isinstance(text, str):
+        return text
+    return {key: read for key, read in (("port", text[1:2]), ("bit", text[2:])) if read}
+
+
+def numbers(text: str) -> list[str]:
+    return text.split("-")
+
+
+OfAPort: Final = Annotated[Line, BeforeValidator(parts)]
+Code: Final = Annotated[str, Field(pattern="^[a-z]+$")]
+
+NO_PORT: Final = "Input should be 'A' or 'B' (got: \"Z\")"
+NO_BIT: Final = 'Input should be less than or equal to 15 (got: "99")'
+NO_NUMBER: Final = "Input should be a valid integer, unable to parse string as an integer"
+NO_CODE: Final = "String should match pattern '^[a-z]+$'"
+
+
+class TestSeveralValuesMadeOfOne:
+    """A plugin may read one value of the file as several. What is refused of them is at that value,
+    which is all that the file has, and each of them is told: they fell together as one finding, as
+    the types that a value may be of do."""
+
+    @staticmethod
+    def told(field: Any, written: Any) -> list[tuple[Place, str]]:
+        model, document = create_model("Held", pin=(field, ...)), {"pin": written}
+        with pytest.raises(ValidationError) as refused:
+            model.model_validate(document)
+        return refusals(refused.value, document, model=model)
+
+    @pytest.mark.parametrize(
+        ("field", "written", "at", "said"),
+        [
+            (OfAPort, "PZ99", (), [NO_PORT, NO_BIT]),
+            (list[OfAPort], ["PA7", "PZ99"], (1,), [NO_PORT, NO_BIT]),
+            (dict[str, OfAPort], {"gpio": "PZ99"}, ("gpio",), [NO_PORT, NO_BIT]),
+            (dict[OfAPort, int], {"PZ99": 1}, ("PZ99",), [NO_PORT, NO_BIT]),
+            (dict[OfAPort | int, int], {"PZ99": 1}, ("PZ99",), [NO_PORT, NO_BIT]),
+            (dict[OfAPort, int], {"PA": 1}, ("PA",), ['the key "bit": Field required']),
+            (
+                Annotated[
+                    Gpio | Pwm,
+                    Field(discriminator="type"),
+                    BeforeValidator(lambda pin: {"type": "gpio", **parts(pin["gpio"])}),
+                ],
+                {"gpio": "PZ99"},
+                ("gpio",),
+                [NO_PORT, NO_BIT],
+            ),
+            (
+                Annotated[
+                    dict[Code, int | Code], BeforeValidator(lambda text: {text[:2]: text[3:]})
+                ],
+                "PA=Z",
+                (),
+                [f'{NO_CODE} (got: "PA")', f'{NO_CODE} (got: "Z")'],
+            ),
+            (
+                Annotated[tuple[int, Annotated[int, Field(le=15)]], BeforeValidator(numbers)],
+                "x-99",
+                (),
+                [f'{NO_NUMBER} (got: "x")', NO_BIT],
+            ),
+            (
+                Annotated[
+                    tuple[Annotated[int, Field(le=5)], Annotated[int, Field(le=7)]],
+                    BeforeValidator(lambda number: (number, number)),
+                ],
+                9,
+                (),
+                [f"Input should be less than or equal to {most} (got: 9)" for most in (5, 7)],
+            ),
+            (
+                Annotated[Timed, BeforeValidator(lambda _: {"sample-time": "x", "int": 99})],
+                "x/99",
+                (),
+                [f'{NO_NUMBER} (got: "x")', "Input should be less than or equal to 15 (got: 99)"],
+            ),
+            (
+                Annotated[
+                    tuple[int | Code, Timed],
+                    BeforeValidator(lambda _: ("on", {"sample-time": "x", "int": 99})),
+                ],
+                "on x/99",
+                (),
+                [f'{NO_NUMBER} (got: "x")', "Input should be less than or equal to 15 (got: 99)"],
+            ),
+            (
+                Annotated[list[Line], BeforeValidator(lambda pins: [*pins.values()])],
+                {"left": {"port": "A", "bit": 7}, "right": {"port": "Z", "bit": "99"}},
+                ("right",),
+                [NO_PORT, NO_BIT],
+            ),
+        ],
+        ids=[
+            "of-a-text",
+            "of-a-text-in-an-array",
+            "of-a-text-by-name",
+            "of-a-name",
+            "of-a-name-that-may-be-a-number",
+            "of-a-name-that-lacks-one",
+            "of-a-text-under-the-name-of-its-kind",
+            "a-name-and-what-it-names-of-a-text",
+            "an-array-of-a-text",
+            "equal-ones-of-a-number",
+            "under-keys-that-look-like-types",
+            "under-such-keys-after-a-value-of-several-types",
+            "of-an-object-by-name",
+        ],
+    )
+    def test_each_that_is_refused_is_told(
+        self, field: Any, written: Any, at: Place, said: list[str]
+    ) -> None:
+        assert self.told(field, written) == [(("pin", *at), sentence) for sentence in said]
+
+    @pytest.mark.parametrize(
+        ("field", "written", "said"),
+        [
+            (OfAPort, "PA", ['the key "bit": Field required']),
+            (OfAPort, "PZ", [NO_PORT, 'the key "bit": Field required']),
+            (OfAPort, "", ['the key "port": Field required', 'the key "bit": Field required']),
+            (
+                Annotated[Pin, BeforeValidator(lambda _: {"size": 1})],
+                "1",
+                ['the key "type": Field required'],
+            ),
+            (Annotated[tuple[int, int], BeforeValidator(numbers)], "1", ["Field required"]),
+            (
+                Annotated[
+                    create_model(
+                        "Held",
+                        timing=(Annotated[Any, PlainValidator(Timed.model_validate)], ...),
+                    ),
+                    BeforeValidator(lambda _: {"timing": {"int": 1}}),
+                ],
+                "1",
+                ['the key "sample-time": Field required'],
+            ),
+        ],
+        ids=[
+            "alone",
+            "beside-a-mistake",
+            "all-of-them",
+            "that-tells-the-kind",
+            "one-by-its-place",
+            "that-looks-like-a-type",
+        ],
+    )
+    def test_one_that_is_lacking_is_named(self, field: Any, written: str, said: list[str]) -> None:
+        """The place cannot name it: the file has a text there, and no key under it."""
+        assert self.told(field, written) == [(("pin",), sentence) for sentence in said]
+
+    @pytest.mark.parametrize(
+        ("closed", "said"),
+        [(Line, "Extra inputs are not permitted"), (Wire, "Unexpected keyword argument")],
+        ids=["a-model", "a-dataclass"],
+    )
+    def test_one_that_is_too_many_is_told(self, closed: Any, said: str) -> None:
+        """Each of two, though they look like types and no keys."""
+        pin = {"port": "A", "bit": "x", "pull-up": 1, "open-drain": 2}
+        assert self.told(Annotated[closed, BeforeValidator(lambda _: pin)], "PAx^*") == [
+            (("pin",), f'{NO_NUMBER} (got: "x")'),
+            (("pin",), f"{said} (got: 1)"),
+            (("pin",), f"{said} (got: 2)"),
+        ]
+
+    def test_what_several_types_refuse_of_one_is_one_sentence(self) -> None:
+        made = BeforeValidator(lambda text: dict(zip("ab", text, strict=True)))
+        said = [f'{NO_CODE} (got: "{letter}")' for letter in "XY"]
+        assert self.told(Annotated[dict[str, int | Code], made], "XY") == [
+            (("pin",), sentence) for sentence in said
+        ]
+
+    @pytest.mark.parametrize("by_name", ["first", "last"])
+    def test_what_several_types_refuse_beside_one_with_names_is_one_sentence(
+        self, by_name: str
+    ) -> None:
+        """Of a number or numbers by name, where ``float`` may be a name as well as a type."""
+        number = Annotated[int | float, Field(description="a union in the union")]
+        several = dict[str, number]
+        field = several | number if by_name == "first" else number | several
+        assert self.told(field, "big") == [(("pin",), 'Input should be an object (got: "big")')]
+
+    def test_what_several_types_refuse_of_an_element_is_one_sentence(self) -> None:
+        """Beside an element of another type, which has keys of any name."""
+        field = tuple[dict[str, int], Annotated[int, Field(le=15)] | Code]
+        assert self.told(field, [{"a": "x"}, 99]) == [
+            (("pin", 0, "a"), f'{NO_NUMBER} (got: "x")'),
+            (("pin", 1), "Input should be less than or equal to 15 (got: 99)"),
+        ]
+
+    @pytest.mark.parametrize("other", [int, float, bool, Pwm, list[int], dict[str, int]])
+    def test_a_type_that_takes_no_text_adds_nothing(self, other: Any) -> None:
+        """The text is a line of a port then, and what is wrong with that is what is wrong."""
+        for field in (OfAPort | other, other | OfAPort):
+            assert self.told(field, "PZ99") == [(("pin",), NO_PORT), (("pin",), NO_BIT)]
+
+    @pytest.mark.parametrize(
+        ("other", "said"),
+        [(Code, NO_CODE), (date, "Input should be a valid date or datetime, ")],
+        ids=["a-name", "a-date"],
+    )
+    def test_a_type_that_takes_another_text_says_so(self, other: Any, said: str) -> None:
+        for field in (OfAPort | other, other | OfAPort):
+            told = [sentence for _, sentence in self.told(field, "PZ99")]
+            (itself,) = [sentence for sentence in told if sentence not in (NO_PORT, NO_BIT)]
+            assert len(told) == 3, told
+            assert itself.startswith(said), itself
+            assert itself.endswith('(got: "PZ99")'), itself
+
+    def test_a_rule_over_what_a_type_has_made_is_told(self) -> None:
+        """Beside what another type lacks. The rule was handed an object, which the file does not
+        have: what is lacking is not in there."""
+        taken = [(("pin",), 'this line is taken (got: {"port": "A", "bit": "9"})')]
+        line = Annotated[Taken, BeforeValidator(parts)]
+        other = Annotated[Adc, BeforeValidator(lambda _: {"type": "adc"})]
+        assert self.told(line, "PA9") == taken
+        assert self.told(line | other, "PA9") == [
+            *taken,
+            (("pin",), 'the key "size": Field required'),
+        ]
+
+    @pytest.mark.parametrize(
+        ("held", "written", "at", "said"),
+        [
+            (int | Code, "X1", (), f'{NO_CODE} (got: "X1")'),
+            (dict[str, int | Code], {"a": "X1"}, ("a",), f'{NO_CODE} (got: "X1")'),
+        ],
+        ids=["itself", "by-name"],
+    )
+    def test_what_several_types_refuse_where_a_validator_asks_them_is_one_sentence(
+        self, held: Any, written: Any, at: Place, said: str
+    ) -> None:
+        """One of the plugin's own, which pydantic's schema of the model says nothing of."""
+        field = Annotated[Any, PlainValidator(TypeAdapter(held).validate_python)]
+        assert self.told(field, written) == [(("pin", *at), said)]
+
+    @pytest.mark.parametrize(
+        ("told_apart_by", "said"),
+        [
+            ("type", "Input should be 'adc' or 'pwm' (got: \"1\")"),
+            (Discriminator(lambda _: None), "Field required"),
+        ],
+        ids=["a-key", "a-function"],
+    )
+    def test_an_object_of_no_kind_is_not_told_to_be_lacking(
+        self, told_apart_by: Any, said: str
+    ) -> None:
+        """It is there. A function that tells the kinds apart has no key to name, either."""
+        kinds = Annotated[Adc, Tag("adc")] | Annotated[Pwm, Tag("pwm")]
+        inner = Annotated[kinds, Field(discriminator=told_apart_by)]
+        pin = create_model("Held", inner=(inner, ...))
+        field = Annotated[pin, BeforeValidator(lambda text: {"inner": {"type": text}})]
+        assert self.told(field, "1") == [(("pin",), said)]
+
+    def test_an_array_is_not_told_to_lack_what_was_refused_in_it(self) -> None:
+        """pydantic counts the elements that it has taken."""
+        pins = Annotated[tuple[int, ...], Field(min_length=1), BeforeValidator(lambda t: (t,))]
+        assert self.told(pins, "x") == [(("pin",), f'{NO_NUMBER} (got: "x")')]
+
+    @pytest.mark.parametrize(
+        ("held", "said"),
+        [
+            (99, "Input should be less than or equal to 15 (got: 99)"),
+            ("x", f'{NO_NUMBER} (got: "x")'),
+            ([1], "Input should be a valid integer (got: [1])"),
+        ],
+        ids=["a-number", "a-text", "an-array"],
+    )
+    @pytest.mark.parametrize("name", [Code, Code | Literal["BAT"]], ids=["one-type", "several"])
+    def test_a_key_and_what_it_holds_are_each_refused(
+        self, name: Any, held: Any, said: str
+    ) -> None:
+        """At the key, which is the place of both."""
+        field = dict[name, Annotated[int, Field(le=15)]]
+        assert self.told(field, {"PA": held}) == [
+            (("pin", "PA"), f'{NO_CODE} (got: "PA")'),
+            (("pin", "PA"), said),
+        ]
+
+    def test_what_several_types_refuse_of_a_key_is_one_sentence(self) -> None:
+        """Though it names an object by name, where a key may be spelled like a type."""
+        field = dict[int | Code, dict[str, dict[str, int]]]
+        assert self.told(field, {"X1": {}}) == [(("pin", "X1"), f'{NO_CODE} (got: "X1")')]
+
+    def test_a_key_may_be_spelled_like_pydantic_s_word_for_one(self) -> None:
+        assert self.told(dict[Code, int], {"[key]": "x"}) == [
+            (("pin", "[key]"), f'{NO_CODE} (got: "[key]")'),
+            (("pin", "[key]"), f'{NO_NUMBER} (got: "x")'),
+        ]
 
 
 class Wires(TypedDict):

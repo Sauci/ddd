@@ -4535,6 +4535,114 @@ class TestTheEntriesOnRefusalsSayWhatARunAnswers:
             "key named `bool`, `float` or `str` if it had one."
         ) in piece_of_the_changelog("* **A refusal of the models is said in DDD's words")
 
+    @staticmethod
+    def _of_a_pin(
+        folder: Path, capsys: pytest.CaptureFixture[str], models: str, pin: str, written: Any
+    ) -> list[str]:
+        """What a check says of the pin ``written`` in a block of a plugin that takes a ``pin``
+        there, ``models`` being the classes of it. Less the name of the check, which is always
+        ``schema``."""
+        (folder / "pl.py").write_text(
+            "from typing import Annotated, Literal\n"
+            "from pydantic import BaseModel, BeforeValidator, Field\n"
+            "from ddd.plugins import Plugin\n"
+            f"{models}"
+            "class Block(BaseModel):\n"
+            f"    pin: {pin}\n"
+            "PLUGIN = Plugin(name='pl', object_model=Block)\n",
+            encoding="utf-8",
+        )
+        definition = {
+            "name": "X",
+            "kind": "measurement",
+            "volatile": False,
+            "datatype": "uint8",
+            "conversion": {},
+            "extensions": {"pl": {"pin": written}},
+        }
+        interface = [{"scope": "local", "definition": definition}]
+        files: dict[str, Any] = {
+            "a": {"component": {"name": "A", "interface": interface}},
+            "p": {"project": {"name": "P", "plugins": ["pl.py"], "includes": ["a.ddd.json"]}},
+        }
+        for name, held in files.items():
+            (folder / f"{name}.ddd.json").write_text(json.dumps(held), encoding="utf-8")
+        assert main(["check", str(folder / "p.ddd.json")]) == EXIT_FINDINGS
+        *found, _ = capsys.readouterr().err.splitlines()
+        return [line.replace("error[schema]: ", "") for line in found]
+
+    @pytest.mark.parametrize(
+        ("written", "said"),
+        [
+            (
+                "PZ99",
+                [
+                    "pin: Input should be 'A' or 'B' (got: \"Z\")",
+                    'pin: Input should be less than or equal to 15 (got: "99")',
+                ],
+            ),
+            ("PA", ['pin: the key "bit": Field required']),
+        ],
+        ids=["two-that-are-wrong", "one-that-is-lacking"],
+    )
+    def test_what_a_plugin_refuses_of_a_text_that_it_reads_as_several_values_is_told_of_each(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], written: str, said: list[str]
+    ) -> None:
+        """Of a port and a bit, which the file has as one text. The page on plugins says so to its
+        author."""
+        line = (
+            "class Line(BaseModel):\n"
+            "    port: Literal['A', 'B']\n"
+            "    bit: int = Field(le=15)\n"
+            "def parts(text):\n"
+            "    read = {'port': text[1:2], 'bit': text[2:]}\n"
+            "    return {key: part for key, part in read.items() if part}\n"
+        )
+        found = self._of_a_pin(
+            tmp_path, capsys, line, "Annotated[Line, BeforeValidator(parts)]", written
+        )
+        assert [line.partition(".extensions.pl.")[2] for line in found] == said
+        assert (
+            'What it refuses of a text that it reads as several values, `"PZ99"` as a port and a '
+            "bit, is at the text, `pin`, a finding for each, where each was at a key that the file "
+            "does not have, `pin.port` and `pin.bit`; one that the text lacks is named, `the key "
+            '"bit": Field required`.'
+        ) in piece_of_the_changelog("* **A refusal of the models is said in DDD's words")
+        assert (
+            'Of a text that a model reads as several values, ``"PZ99"`` as a port and a bit, each '
+            "that is refused is a finding at the text, ``pin``, and one that the text lacks is "
+            'named there: ``the key "bit": Field required``.'
+        ) in flattened(PAGES["docs/plugins.rst"])
+
+    def test_a_bad_name_hides_nothing_of_what_it_names_as_the_entry_says(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Of an enumerator and of a block of a plugin, which the file has under their names."""
+        mode = {"kind": "enum", "name": "Mode_t", "enumerators": {"1st": "x"}}
+        held = {"name": "X", "kind": "measurement", "volatile": False, "datatype": "uint8"}
+        declared = {**held, "conversion": mode, "extensions": {"My-Plugin": 1}}
+        interface = [{"scope": "local", "definition": declared}]
+        listed = tmp_path / "a.ddd.json"
+        listed.write_text(
+            json.dumps({"component": {"name": "A", "interface": interface}}), encoding="utf-8"
+        )
+        assert main(["check", str(listed)]) == EXIT_FINDINGS
+        *found, _ = capsys.readouterr().err.splitlines()
+        assert [
+            line.partition(".definition.")[2].replace("error[schema]: ", "") for line in found
+        ] == [
+            "conversion.enumerators.1st: String should match pattern "
+            "'^[A-Za-z_][A-Za-z0-9_]*$' (got: \"1st\")",
+            'conversion.enumerators.1st: Input should be a valid integer (got: "x")',
+            "extensions.My-Plugin: String should match pattern '^[a-z][a-z0-9_]*$' "
+            '(got: "My-Plugin")',
+            "extensions.My-Plugin: Input should be an object (got: 1)",
+        ]
+        assert (
+            "A name that no enumerator and no block of `extensions` can have is told beside what "
+            "is wrong with what it names, which it hid."
+        ) in piece_of_the_changelog("* **A refusal of the models is said in DDD's words")
+
     @pytest.mark.parametrize(
         ("pin", "said"),
         [
@@ -4555,44 +4663,15 @@ class TestTheEntriesOnRefusalsSayWhatARunAnswers:
         """A pin of the kind ``adc`` with no ``size``, in a block of a plugin whose model has two
         kinds of pin. The page on plugins says where to its author, and what is said where nothing
         tells the two apart."""
-        (tmp_path / "pl.py").write_text(
-            "from typing import Literal\n"
-            "from pydantic import BaseModel, Field\n"
-            "from ddd.plugins import Plugin\n"
+        kinds = (
             "class Adc(BaseModel):\n"
             "    type: Literal['adc']\n"
             "    size: int\n"
             "class Pwm(BaseModel):\n"
             "    type: Literal['pwm']\n"
-            "class Block(BaseModel):\n"
-            f"    pin: {pin}\n"
-            "PLUGIN = Plugin(name='pl', object_model=Block)\n",
-            encoding="utf-8",
         )
-        definition = {
-            "name": "X",
-            "kind": "measurement",
-            "volatile": False,
-            "datatype": "uint8",
-            "conversion": {},
-            "extensions": {"pl": {"pin": {"type": "adc"}}},
-        }
-        files: dict[str, Any] = {
-            "a": {
-                "component": {
-                    "name": "A",
-                    "interface": [{"scope": "local", "definition": definition}],
-                }
-            },
-            "p": {"project": {"name": "P", "plugins": ["pl.py"], "includes": ["a.ddd.json"]}},
-        }
-        for name, held in files.items():
-            (tmp_path / f"{name}.ddd.json").write_text(json.dumps(held), encoding="utf-8")
-        assert main(["check", str(tmp_path / "p.ddd.json")]) == EXIT_FINDINGS
-        *found, _ = capsys.readouterr().err.splitlines()
-        assert [
-            line.partition(".extensions.pl.")[2].replace("error[schema]: ", "") for line in found
-        ] == said
+        found = self._of_a_pin(tmp_path, capsys, kinds, pin, {"type": "adc"})
+        assert [line.partition(".extensions.pl.")[2] for line in found] == said
         assert (
             "What a plugin's model refuses in an object of one of several kinds is at the key of "
             "the file, `pin.size`, where the name of the kind stood between, `pin.adc.size`."

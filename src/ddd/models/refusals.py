@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, NamedTuple
 
@@ -30,8 +30,24 @@ from ddd.models.kinds import Kind, Tried, Way, with_kinds
 type Place = tuple[int | str, ...]
 """Where in the document a refusal is: the keys and the indexes down to it."""
 
-type _Placed = tuple[Way, ErrorDetails]
-"""One validation error beside the place of the document it is about, and the kinds on the way.
+
+@dataclass(frozen=True, slots=True)
+class _Made:
+    """A step to one of the values that the model made of a single one of the document: the text
+    ``"PA7"`` has no ``port`` and no ``bit``, which a plugin reads in it."""
+
+    step: int | str
+
+
+_ITSELF: Final = _Made("[key]")
+"""The step to a key that is refused for itself, and not for what it holds, as pydantic has it."""
+
+type _Within = tuple[int | str | Kind | _Made, ...]
+"""A place of the document, with what is no step of it marked: the kinds on the way, and the steps
+to what the model made of the value there."""
+
+type _Placed = tuple[_Within, ErrorDetails]
+"""One validation error beside the place of the document it is about.
 
 The place is computed once, where the document that was validated is still at hand, and both
 filters below then work in it: what counts as one place, and what counts as a deeper finding, are
@@ -93,9 +109,18 @@ _KIND_OF: Final = {
 """What the arm of a union refusing a value for its kind takes, by the error it refuses it with:
 what a sentence naming every arm of a union says each takes (:func:`said`)."""
 
+_OF_NO_USE: Final = ("_type", "int_parsing", "float_parsing", "bool_parsing", "extra_forbidden")
+"""How the errors end that say no more of a value than that a type takes none such, or that its key
+is unknown: where another type has made more of it, and refused that, there is nothing in them for
+the reader (:func:`_meaningful`). What a type says that takes texts, such as a date, is not among
+them."""
+
 _NUMBER: Final = frozenset({"int_type", "finite_number"})
 """The errors an infinity meets in a branch that wants a number: a whole one, strict, or one that
 is finite."""
+
+_REQUIRED: Final = "Field required"
+"""What is said of a key that is missing."""
 
 _TAGGED: Final = frozenset({"union_tag_invalid", "union_tag_not_found"})
 """The errors of a tagged union, about the key it is tagged by."""
@@ -116,6 +141,7 @@ def refusals(
     """Each place of ``document`` the validation of it refused something at, and what was refused
     there, in one sentence: in the order pydantic met them, one per place however many ways the
     value failed to be what was wanted, and none that is only the consequence of a deeper one.
+    Where the model made several values of the one at a place, each of them is told there.
 
     ``document`` is the data that was validated, that object and no copy of it, so that the place
     can tell a key of it from the name of a union's branch (:func:`place`); without it the shape of
@@ -131,7 +157,11 @@ def refusals(
     """
     errors = error.errors(include_url=False)
     locations = [item["loc"] for item in errors]
-    ways: Sequence[Way] = locations if model is None else with_kinds(locations, model)
+    ways: Sequence[Way] = (
+        [tuple(map(_tried, location)) for location in locations]
+        if model is None
+        else with_kinds(locations, model, _is_branch_tag)
+    )
     met = [(_with_keys(way, item, document), item) for way, item in zip(ways, errors, strict=True)]
     leftover = {
         way[:-1]: item["input"]
@@ -139,12 +169,27 @@ def refusals(
         if item["type"] == "extra_forbidden" and way[-2:-1] == way[-1:]
     }
     placed = [(place(item, way, document, tags, leftover), item) for way, item in met]
-    told = [
-        (tuple(step for step in way if not isinstance(step, Kind)), said(items, quoting=quoting))
-        for way, items in _per_place(placed)
-    ]
+    told = [_told(way, items, quoting=quoting) for way, items in _per_place(placed)]
     # Two types may refuse one key in the same words, which are one finding.
     return list(dict.fromkeys(told))
+
+
+def _told(way: _Within, items: Sequence[ErrorDetails], *, quoting: bool) -> tuple[Place, str]:
+    """What ``items`` refuse, at the place of the document that ``way`` comes to. A key that is
+    missing from what the model made of a value is named, since the place has the value alone."""
+    sentence = said(items, quoting=quoting)
+    made = way[-1] if way else None
+    # An object of no kind that a function knows has no key to name, and is there itself.
+    lacks = any(item["type"] == "missing" or _tagged_by(item) for item in items)
+    if sentence == _REQUIRED and lacks and isinstance(made, _Made) and isinstance(made.step, str):
+        sentence = f"the key {written(made.step)}: {sentence}"
+    return tuple(step for step in way if not isinstance(step, Kind | _Made)), sentence
+
+
+def _tried(step: int | str | Kind) -> int | str | Kind:
+    """``step`` as :class:`~ddd.models.kinds.Tried` where it is the name of a type, as far as its
+    shape tells. The document may have a key that is spelled so all the same (:func:`place`)."""
+    return Tried(step) if isinstance(step, str) and _is_branch_tag(step) else step
 
 
 def place(
@@ -153,7 +198,7 @@ def place(
     document: Any,
     tags: Collection[str],
     leftover: Mapping[Way, Any],
-) -> Way:
+) -> _Within:
     """The segments of a validation error's location that name a place in the document, and the
     kinds among them: ``way`` is that location, in which a plugin's kinds are told already.
 
@@ -183,7 +228,9 @@ def place(
 
     It stops where the file holds a scalar and the model read more under it: a unit written as
     ``""`` is read as ``{"unit": ""}``, and its finding was located at ``units[0].unit``, a key the
-    file does not have, where it has the string at ``units[0]``.
+    file does not have, where it has the string at ``units[0]``. The rest of the way is marked
+    (:class:`_Made`), so that what is refused of one such value is told beside what is refused of
+    another.
 
     A key the document lacks is the place of a refusal of it: the last segment of a ``missing``
     error is the key that is missing, whatever it is spelled like. It was judged by its shape, and
@@ -193,6 +240,8 @@ def place(
     written - is refused at that key, as the file has it or lacks it; and so is an object at the
     key a rule of its model names (:class:`RefusedAtError`).
     """
+    if item["type"] in _AT_A_KEY and isinstance(way[-1], Tried):
+        way = (*way[:-1], str(way[-1]))
     key = _tagged_by(item)
     at = _named_by(item) if key is None else (key,)
     location = (*way, *at)
@@ -205,6 +254,10 @@ def place(
             # The branch that refused this value for its kind, and no key of it.
             continue
         present, child = _child(node, segment)
+        if segment == _ITSELF.step and not present:
+            # What a plugin's model holds is followed from key to key, and not into what a key may
+            # be: a type of it is told by its shape.
+            return (*parts, *_made(_tried(step) for step in location[position:]))
         if present and leftover:
             here = location[: position + 1]
             if here in leftover and leftover[here] is child:
@@ -215,15 +268,14 @@ def place(
         elif walking and not isinstance(node, dict | list):
             # The file holds a scalar here, and the model read it as more than one: what was
             # refused under it is refused here, where the file has it.
-            return tuple(parts)
+            return (*parts, *_made(location[position:]))
         elif not (keyed and position == len(location) - 1):
             # An index is into what the last key has come to, not into an object that lacks that.
             mapped = _mapping_key(node, segment) if found else None
             if mapped is not None:
                 # The file holds a mapping where the model holds a list, so everything below
                 # this belongs to the shape the model built and none of it to the document.
-                parts.append(mapped)
-                return tuple(parts)
+                return (*parts, mapped, *_made(location[position + 1 :]))
             if isinstance(segment, str) and (segment in tags or _is_branch_tag(segment)):
                 # pydantic reports the selected variant of a tagged union as a path segment,
                 # and the tried branch of a plain one the same way;
@@ -235,6 +287,15 @@ def place(
         parts.append(segment)
         found = present or (found and isinstance(segment, Kind | Tried))
     return tuple(parts)
+
+
+def _made(steps: Iterable[int | str | Kind]) -> Iterator[_Made]:
+    """``steps`` to a value that the model made of another one, each marked as that. What pydantic
+    calls a type or a kind is no step to another value. :data:`_ITSELF` is one, though it is spelled
+    like a type."""
+    return (
+        _Made(step) for step in steps if step == _ITSELF.step or not isinstance(step, Kind | Tried)
+    )
 
 
 def _with_keys(way: Way, item: ErrorDetails, document: Any) -> Way:
@@ -379,6 +440,10 @@ _MISSING: Final = frozenset({"missing", "missing_argument"})
 """The refusals of an object for a key that it lacks: of a model, and of a named tuple by releases
 of pydantic before 2.14."""
 
+_AT_A_KEY: Final = _MISSING | {"extra_forbidden", "unexpected_keyword_argument"}
+"""The refusals whose last step is a key, whatever it looks like: one that the object lacks, and one
+that it has and its model does not know."""
+
 
 def _key(step: int | str | Kind) -> int | str:
     """``step`` as a key of the file, or an index into a list of it."""
@@ -460,12 +525,13 @@ def _is_branch_tag(item: str) -> bool:
     return item in _BARE_TYPE_TAGS or not item.replace("_", "").replace("$", "").isalnum()
 
 
-def _per_place(items: list[_Placed]) -> list[tuple[Way, list[ErrorDetails]]]:
+def _per_place(items: list[_Placed]) -> list[tuple[_Within, list[ErrorDetails]]]:
     """The errors of each place, in the order pydantic met the places, every way the value at one
     failed to be what was wanted together: a union that is not discriminated fails once per
-    branch, and its branches are one place. What is only the consequence of another finding is
-    left out first (:func:`_meaningful`)."""
-    kept: dict[Way, list[ErrorDetails]] = {}
+    branch, and its branches are one place. Two values that the model made of a single one are two
+    (:class:`_Made`). What is only the consequence of another finding is left out first
+    (:func:`_meaningful`)."""
+    kept: dict[_Within, list[ErrorDetails]] = {}
     for where, item in _meaningful(items):
         kept.setdefault(where, []).append(item)
     return list(kept.items())
@@ -488,24 +554,39 @@ def _meaningful(items: list[_Placed]) -> list[_Placed]:
     here. A ``missing`` key is kept whatever its input holds, because the key that is not there is
     the mistake itself and nothing can be reported under it - and a refusal of a whole object is
     dropped for one that sits at a key of it.
+
+    Under a text there is something only where the model made more of it. Another type that takes no
+    text has nothing to add then: of a pin that is a number or a text such as ``"PZ99"``, what is
+    told is what is wrong with the port and the bit, and not that it is no number. Nor is a key
+    unknown that the model has read something in (:data:`_OF_NO_USE`). Anything else that is refused
+    of the whole stands beside them, a rule over what the model made as well: that is no object of
+    the document.
     """
     # The prefixes of the places, each gathered once: a place has something under it exactly
     # when it is among them. Gathered from the longest down, so that the first one met already
     # holds every shorter one - where places share their keys, as they do when each definition
     # of a file breaks a rule of the model's own, a place adds a prefix or two rather than all.
-    under: set[Way] = set()
+    # What is under those in ``read`` was made by the model, of the value there.
+    under: set[_Within] = set()
+    read: set[_Within] = set()
     for where, _ in items:
         for length in range(len(where) - 1, -1, -1):
-            prefix = where[:length]
+            prefix, step = where[:length], where[length]
+            if step == _ITSELF:
+                # A key that is refused for itself is nothing under that key.
+                continue
+            if isinstance(step, _Made):
+                read.add(prefix)
             if prefix in under:
                 break
             under.add(prefix)
 
-    def is_only_a_consequence(where: Way, item: ErrorDetails) -> bool:
-        if item["type"] == "missing":
+    def is_only_a_consequence(where: _Within, item: ErrorDetails) -> bool:
+        if item["type"] == "missing" or where not in under:
             return False
-        holds_something = item["type"] == "too_short" or isinstance(item.get("input"), list | dict)
-        return holds_something and where in under
+        if item["type"] == "too_short" or item["type"].endswith(_OF_NO_USE):
+            return True
+        return where not in read and isinstance(item.get("input"), list | dict)
 
     return [(where, item) for where, item in items if not is_only_a_consequence(where, item)]
 
@@ -555,7 +636,7 @@ def _said_one(item: ErrorDetails, *, quoting: bool) -> str:
     double holds, which json has no spelling of (:func:`written`)."""
     kind = item["type"]
     if kind in {"missing", "union_tag_not_found"}:
-        return "Field required"
+        return _REQUIRED
     value = item.get("input")
     say = _SAID.get(kind)
     if say is None and item["msg"].startswith(_RECURSION):

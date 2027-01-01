@@ -431,7 +431,11 @@ it, so a thread that writes to <code class="docutils literal notranslate"><span 
 <code class="docutils literal notranslate"><span class="pre">object_model</span></code> or <code class="docutils literal notranslate"><span class="pre">project_model</span></code> runs on every block written against it, and the
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> or <code class="docutils literal notranslate"><span class="pre">AssertionError</span></code> pydantic turns into a <code class="docutils literal notranslate"><span class="pre">ValidationError</span></code> is how a model
 refuses a block: that verdict is a <code class="docutils literal notranslate"><span class="pre">schema</span></code> finding on the reader’s file, located at the
-failing key, or, from a <code class="docutils literal notranslate"><span class="pre">&#64;model_validator</span></code>, at the block it refuses whole. Anything else the
+failing key, or, from a <code class="docutils literal notranslate"><span class="pre">&#64;model_validator</span></code>, at the block it refuses whole. Where a model takes an
+object of one of several kinds, a discriminated union, pydantic’s own location holds the name of
+the kind as well, <code class="docutils literal notranslate"><span class="pre">pin.adc.size</span></code>, and the finding is at the key of the file, <code class="docutils literal notranslate"><span class="pre">pin.size</span></code>. Of a
+union whose types nothing tells apart, <code class="docutils literal notranslate"><span class="pre">Adc</span> <span class="pre">|</span> <span class="pre">Pwm</span></code>, the name of the class stays, to say which of
+them wants what: <code class="docutils literal notranslate"><span class="pre">pin.Adc.size</span></code> and <code class="docutils literal notranslate"><span class="pre">pin.Pwm.type</span></code>. Anything else the
 model raises is the plugin’s own defect and is reported the way a hook’s is - one line naming the
 plugin, exit 2, <code class="docutils literal notranslate"><span class="pre">plugin-invalid</span></code> in the language server and beside the listing of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span></code>
 and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">artefacts</span></code>, which exit 0.</p>

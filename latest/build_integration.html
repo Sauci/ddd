@@ -459,10 +459,11 @@ writing the a2l after the link depend on. Each <code class="docutils literal not
 includes among them, is also globbed with <code class="docutils literal notranslate"><span class="pre">CONFIGURE_DEPENDS</span></code>, as the templates are, so that
 adding a file matching an <code class="docutils literal notranslate"><span class="pre">includes</span></code> wildcard re-runs configure and picks the new component
 up, and removing one makes the next build regenerate, its inputs being fewer and its command
-the same: the list is what tells it. A wildcard with <code class="docutils literal notranslate"><span class="pre">**</span></code> is scanned below the directory
-before its first wildcard at every build. A relative entry is read from the directory of the
-file naming it, whatever characters that directory has. The list holds what the
-project names whether or not it loaded: a <code class="docutils literal notranslate"><span class="pre">.py</span></code> plugin that no longer imports, or whose
+the same: the list is what tells it. A wildcard with <code class="docutils literal notranslate"><span class="pre">**</span></code> is scanned at every build, below
+the directory before its first wildcard; a file that it finds through a link below the <code class="docutils literal notranslate"><span class="pre">**</span></code>
+is noticed by the next configure alone. A relative entry is read from the directory of the file
+naming it, whatever characters that directory has. The list holds what the project names whether
+or not it loaded: a <code class="docutils literal notranslate"><span class="pre">.py</span></code> plugin that no longer imports, or whose
 model raises, is still listed, and so is a module named plugin, by the file the finder
 locates for it, and every <code class="docutils literal notranslate"><span class="pre">.py</span></code> file of a package plugin, so the edit that repairs it
 re-runs configure and the generation. What the tool says about the project on its standard
@@ -943,8 +944,13 @@ leave their list as it is, and have a component publish a directory that it lack
 before the call for the product, and then the rest, its fakes among it, each with the
 directories of packages last: those components were compiled without that rest. What the project
 states on the headers of the product with <code class="docutils literal notranslate"><span class="pre">BEFORE</span></code>, to have it searched first, is not among
-that: state it on those of the test as well. The headers of an image whose components are all
-compiled without generated ones keep the order of the registrations.</p>
+that: state it on those of the test as well.</p>
+<p>The headers of an image whose components are all compiled without generated ones keep the order
+of the registrations. So do those of a unit test whose product is given a <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code>, unless a
+component of the test, a fake say, is compiled against them. Where a component that links the
+package is registered before the one that publishes the project’s header, what is generated for
+the test finds the package’s then, and nothing says so. Have the project’s searched first, with
+<code class="docutils literal notranslate"><span class="pre">target_include_directories(&lt;stem&gt;_ddd_headers</span> <span class="pre">BEFORE</span> <span class="pre">INTERFACE</span> <span class="pre">config)</span></code> after that call.</p>
 <p>A compiler does not warn of what is in the headers of a system directory. <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code>
 lists those of packages as plain ones, so it does where it compiles the generated definitions,
 and <code class="docutils literal notranslate"><span class="pre">-Werror</span></code> makes an error of it: name the package in <code class="docutils literal notranslate"><span class="pre">LINK_LIBRARIES</span></code> of the call then.

@@ -363,10 +363,11 @@ writing the a2l after the link depend on. Each ``includes`` entry, those of the 
 includes among them, is also globbed with ``CONFIGURE_DEPENDS``, as the templates are, so that
 adding a file matching an ``includes`` wildcard re-runs configure and picks the new component
 up, and removing one makes the next build regenerate, its inputs being fewer and its command
-the same: the list is what tells it. A wildcard with ``**`` is scanned below the directory
-before its first wildcard at every build. A relative entry is read from the directory of the
-file naming it, whatever characters that directory has. The list holds what the
-project names whether or not it loaded: a ``.py`` plugin that no longer imports, or whose
+the same: the list is what tells it. A wildcard with ``**`` is scanned at every build, below
+the directory before its first wildcard; a file that it finds through a link below the ``**``
+is noticed by the next configure alone. A relative entry is read from the directory of the file
+naming it, whatever characters that directory has. The list holds what the project names whether
+or not it loaded: a ``.py`` plugin that no longer imports, or whose
 model raises, is still listed, and so is a module named plugin, by the file the finder
 locates for it, and every ``.py`` file of a package plugin, so the edit that repairs it
 re-runs configure and the generation. What the tool says about the project on its standard
@@ -872,8 +873,14 @@ The headers of a unit test that links components of the product list first what 
 before the call for the product, and then the rest, its fakes among it, each with the
 directories of packages last: those components were compiled without that rest. What the project
 states on the headers of the product with ``BEFORE``, to have it searched first, is not among
-that: state it on those of the test as well. The headers of an image whose components are all
-compiled without generated ones keep the order of the registrations.
+that: state it on those of the test as well.
+
+The headers of an image whose components are all compiled without generated ones keep the order
+of the registrations. So do those of a unit test whose product is given a ``PROJECT``, unless a
+component of the test, a fake say, is compiled against them. Where a component that links the
+package is registered before the one that publishes the project's header, what is generated for
+the test finds the package's then, and nothing says so. Have the project's searched first, with
+``target_include_directories(<stem>_ddd_headers BEFORE INTERFACE config)`` after that call.
 
 A compiler does not warn of what is in the headers of a system directory. ``<stem>_ddd_headers``
 lists those of packages as plain ones, so it does where it compiles the generated definitions,

@@ -354,9 +354,10 @@ The tabs
    matched. :guilabel:`New file` creates a description of the kind chosen beside the project
    description and includes it. :guilabel:`Add a file` includes a file that is there already, by its
    path from the project description's directory, and lists the errors it would bring rather than
-   refusing for them. Selecting a row offers :guilabel:`Remove from the includes`, which leaves the
-   file on disk, and is refused where it would bring an error the project has not got now. What each
-   action does, and refuses, is in :ref:`gui-guide-files` and :ref:`gui-guide-refusals`.
+   refusing for them, one that keeps a file from loading with its place in that file. Selecting a
+   row offers :guilabel:`Remove from the includes`, which leaves the file on disk, and is refused
+   where it would bring an error the project has not got now. What each action does, and refuses, is
+   in :ref:`gui-guide-files` and :ref:`gui-guide-refusals`.
 
    .. figure:: ../gui/screenshots/references/components--filestableview--a-pattern-with-its-matched-files.png
       :alt: The Files tab's table: five files, then the pattern sensors/*.ddd.json with the two
@@ -1011,12 +1012,14 @@ The Compare tab
 
 A baseline is refused, and told why, when it lies outside the directory ``ddd gui`` was started in,
 which a relative path starts from, or is unreadable, not valid json, a description or a dictionary
-this DDD could not read, or json that is neither. A refusal gives, as far as the baseline could be
-read, the path of each plugin of it that changed since the server imported it: the server goes on
-running the old code, so a description refused for what such a plugin does is refused for it still
-once the plugin is mended, until ``ddd gui`` is restarted. A plugin whose import failed is imported
-again at each ask, and needs no restart; but a module that it had imported by then is kept as it
-was, so a mistake in that one takes a restart.
+this DDD could not read, or json that is neither. Of a baseline that could not be read, the sentence
+gives the first error with its place, naming the file where it is another one of the baseline's
+project, and how many errors more there are; ``ddd compare`` of the same two lists every one. A
+refusal gives, as far as the baseline could be read, the path of each plugin of it that changed
+since the server imported it: the server goes on running the old code, so a description refused for
+what such a plugin does is refused for it still once the plugin is mended, until ``ddd gui`` is
+restarted. A plugin whose import failed is imported again at each ask, and needs no restart; but a
+module that it had imported by then is kept as it was, so a mistake in that one takes a restart.
 
 What the comparison finds is graded by the project's build records, each finding at the strictest
 severity any of them gives it, as ``-W`` and ``--strict`` grade it for ``ddd compare``.

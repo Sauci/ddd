@@ -11,6 +11,7 @@ import runpy
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
@@ -150,6 +151,18 @@ class TestDiagnosticRendering:
 
     def test_a_location_with_a_line_only(self) -> None:
         assert Location(Path("a.ddd.json"), line=3).render() == "a.ddd.json:3"
+
+    @pytest.mark.parametrize(
+        ("at", "inside"),
+        [
+            ({}, ""),
+            ({"pointer": "project.includes[1]"}, "project.includes[1]"),
+            ({"line": 3, "column": 7}, "line 3, column 7"),
+            ({"line": 3}, "line 3"),
+        ],
+    )
+    def test_where_in_its_file_a_location_is(self, at: dict[str, Any], inside: str) -> None:
+        assert Location(Path("a.ddd.json"), **at).inside == inside
 
     def test_a_syntax_error_is_rendered_with_its_position(self, tree: Path) -> None:
         write_tree(tree, {"p.ddd.json": '{\n  "project": {,\n}'})

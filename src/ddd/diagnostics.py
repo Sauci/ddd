@@ -516,6 +516,13 @@ class Location:
             text += f"#{self.pointer}"
         return text
 
+    @property
+    def inside(self) -> str:
+        """Where in its file this is, for words that name the file already: its pointer, or the
+        line and the column of a text that no document was read from; empty for the whole file."""
+        written = (("line", self.line), ("column", self.column))
+        return self.pointer or ", ".join(f"{what} {at}" for what, at in written if at is not None)
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "path": self.path.as_posix(),

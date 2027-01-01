@@ -5189,6 +5189,39 @@ class TestNarrowingAnObjectSomebodyReadsByAConditionCannotReplace:
         assert bag.has_errors
         assert "read by B" in messages(bag)
 
+    @pytest.mark.parametrize("read", [True, False], ids=["read", "unread"])
+    def test_a_condition_that_changes_its_spaces_alone_is_no_change(
+        self, tree: Path, capsys: pytest.CaptureFixture[str], read: bool
+    ) -> None:
+        """It stopped a delivery whose builds are the very ones of before."""
+        old = self.delivery(tree, "old", read=read, condition="CFG_A>1")
+        new = self.delivery(tree, "new", read=read, condition="CFG_A > 1")
+        bag = verdict(old, new)
+        assert checks(bag) == [], messages(bag)
+        code, report = self.against_a_dump(tree, capsys)
+        assert code == EXIT_OK, report
+        assert "-condition" not in report
+
+    def test_a_no_break_space_an_archive_holds_is_a_space(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Release 0.11.0 let a condition hold one, as a document leaves it there and clang reads
+        it, and this one has the project mend it: the finding showed one text twice, and no mend
+        of the project took it away."""
+        self.delivery(tree, "old", read=True, condition="CFG_A > 1")
+        self.delivery(tree, "new", read=True, condition="CFG_A > 1")
+        assert self.against_a_dump(tree, capsys)[0] == EXIT_OK
+        archive = tree / "old.json"
+        dumped = archive.read_text(encoding="utf-8")
+        assert "CFG_A > 1" in dumped
+        archive.write_text(
+            dumped.replace("CFG_A > 1", "CFG_A\N{NO-BREAK SPACE}> 1"), encoding="utf-8"
+        )
+        code = main(["compare", str(tree / "old.json"), str(tree / "new.ddd.json")])
+        report = capsys.readouterr().err
+        assert code == EXIT_OK, report
+        assert "-condition" not in report
+
     def test_a_condition_going_away_under_a_reader_is_a_warning(self, tree: Path) -> None:
         old = self.delivery(tree, "old", read=True, condition="defined(A)")
         new = self.delivery(tree, "new", read=True)

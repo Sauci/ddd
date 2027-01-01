@@ -3137,6 +3137,19 @@ class TestWhatAQuickFixReadsThroughAType:
         assert "so none of the three is offered to it" not in flattened(EDITOR_INTEGRATION)
 
 
+class TestAQuickFixThatWouldLeaveItsFinding:
+    """A fix leaves out a declaration that could not take what it writes. Where that is the one the
+    others are held to, the finding stays, so the fix is not offered."""
+
+    def test_the_specification_says_it(self) -> None:
+        assert (
+            "none of which is offered where writing it would leave a file the loader refuses, or "
+            "where the declaration that the others are held to, the producer's or the first one "
+            "read where nothing produces the object, and for the limits the one that the object "
+            "has them from, could not take it, so that the finding would stay;"
+        ) in flattened(SPEC)
+
+
 class TestWhichQuickFixIsPreferred:
     """The editor's preferred fix is the one the ownership rule orders first, and none where that
     one is not offered, rather than the next in the list, nor where the variable has two producers
@@ -3157,7 +3170,11 @@ class TestWhichQuickFixIsPreferred:
         assert "the next one in the list takes the preferred place" not in said
         assert (
             "so it is not offered. A fix that reaches several declarations is offered for those "
-            "that load."
+            "that load, unless one of those it would leave out is the declaration that the others "
+            "are held to, the producing component's, or the first one read where none produces the "
+            "variable, or, for the limits, the first that states them where the producing "
+            "component does not: the finding would stay, and each declaration the fix wrote would "
+            "have one of its own."
         ) in said
 
 
@@ -11888,6 +11905,32 @@ class TestToolbox:
             assert "whether its form is narrower or wider than the enum" in text
 
 
+class TestDebugInformationCompressedInTheOldForm:
+    """A linker that compresses in the form of ``.zdebug_info`` leaves a section as it was that
+    would not get smaller, and the reader is then refused one it needs."""
+
+    def test_both_pages_say_when_it_is_refused(self) -> None:
+        assert (
+            "is compressed with zstd rather than zlib, or is compressed in GNU's old form "
+            "(`.zdebug_info`) but for a section the reader needs, which that form leaves as it was "
+            "where it would not get smaller,"
+        ) in flattened(SPEC)
+        assert (
+            "Debug information compressed in GNU's old form, in sections named ``.zdebug_info`` "
+            "and the like, is read where the linker compressed every section the tool needs. It "
+            "leaves one as it was that would not get smaller, as it does in a small program; the "
+            "image is then refused, and the message names the command that undoes the "
+            "compression, ``objcopy --decompress-debug-sections``."
+        ) in flattened(PAGES["docs/toolbox.rst"])
+
+    def test_the_specification_says_what_a_character_of_cplusplus_agrees_with(self) -> None:
+        """As the toolbox's comparison of an ``extern`` has it, so has that with a description."""
+        assert (
+            "a `char16_t` or a `char32_t` of a unit of C++ with the unsigned integer that it is in "
+            "C, and an enumeration of the image with the integer of its size and its sign"
+        ) in flattened(SPEC)
+
+
 class TestWhatIsDetectedAndWhatIsNot:
     """A shared type and a restated definition trade detection against one edit, and the pages
     say so in one voice: the check compares descriptions, never a description with code."""
@@ -14561,7 +14604,8 @@ class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:
             "exactly as an object without an `id` is, and as the changed layout of each variable "
             "whose layout holds the type.",
             "a baseline at format 3 or older states no `dimensions`, so shapes compare by value "
-            "alone, those of a structure's members included;",
+            "alone, and one that holds a structure, whose members it spelled another way, is "
+            "refused, no release having written a format before 4;",
         ):
             assert sentence in self.SPEC_TEXT, sentence
 
@@ -14998,8 +15042,13 @@ class TestWhatAComponentReadAloneWasNotShownIsSaid:
             "`changed-owner`. It is known not to be listed only where the candidate has every "
             "component of the baseline by its name: one that is not there may be the producer, "
             "under a new name.",
+            "Whether the A2L carries such an input is not its producer's alone to state, one "
+            "component that asks for it being enough",
             "where a component of the baseline asked for it and the candidate leaves it out, that "
             "**shall** be `changed-a2l`, and where none did, it is no change.",
+            "An output is compared as each side resolves it, so an `export: false` that a reader "
+            "states, which the baseline was not shown, is `changed-a2l` there although nobody "
+            "asked for the object.",
             "The volatility, which every declaration states, is still compared, and so are the "
             "interface, the limits and the condition. A component of the baseline that produces "
             "the object now did change, whether or not it read the object before, and each of "
@@ -15198,6 +15247,20 @@ class TestOneVerdictOnOnePairWhoeverAsks:
             "A baseline is refused, and told why, when it lies outside the directory ``ddd gui`` "
             "was started in, which a relative path starts from,"
         ) in flattened(GUI_GUIDE)
+
+    def test_the_guide_says_that_an_error_is_told_with_its_place(self) -> None:
+        """Both tabs gave the words of the error alone, and "Field required" of a project of many
+        files says nothing of where."""
+        flat = flattened(GUI_GUIDE)
+        assert (
+            "Of a baseline that could not be read, the sentence gives the first error with its "
+            "place, naming the file where it is another one of the baseline's project, and how "
+            "many errors more there are; ``ddd compare`` of the same two lists every one."
+        ) in flat
+        assert (
+            "and lists the errors it would bring rather than refusing for them, one that keeps a "
+            "file from loading with its place in that file."
+        ) in flat
 
     def test_the_plugins_page_says_that_the_flag_of_a_comparison_check_grades_nothing(self) -> None:
         """The Compare tab took the options of a build for the checks that carry it, and gave the
@@ -15561,6 +15624,20 @@ class TestThePagesSayHowADeliveryIsJudged:
         ) in pages
         assert "the comparison is made, the errors are reported beside it and the verdict" in pages
         assert "under the project's own policy" in pages
+
+    def test_a_project_that_does_not_load_keeps_check_from_its_baseline(self) -> None:
+        assert (
+            "`ddd compare` reports the errors of both sides at once. `ddd check --baseline` does "
+            "not read the baseline of a project that did not load, or loaded with an error that "
+            "stops it being analysed: that run has the project's errors to report, and the "
+            "baseline's come once they are mended."
+        ) in flattened(SPEC)
+        assert (
+            "The other way round the two commands differ: where the project does not load, or "
+            "loads with an error that stops it being analysed, ``ddd check --baseline`` reports "
+            "the project's errors and does not read the baseline, whose own come once those are "
+            "mended, and ``ddd compare`` reports both."
+        ) in flattened(COMPARING_DELIVERIES)
 
     def test_a_relaxation_reaches_a_description_baseline_and_a_promotion_does_not(self) -> None:
         spec = flattened(SPEC)
@@ -20474,6 +20551,40 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
     @staticmethod
     def said(text: str | None) -> str:
         return flattened(text or "")
+
+    def test_two_that_differ_in_their_spaces_are_one_in_every_home(self) -> None:
+        """Held to the function that the checks and the comparison ask."""
+        assert (
+            "Conditions are compared as they are written, but for the spaces between their parts: "
+            "`CFG_A>1` and `CFG_A > 1` are one condition. A space that keeps two parts from being "
+            "one counts, as in `defined CFG_A`, and so does one within a character constant or a "
+            "header's name. Every space of a condition counts where a macro in it is given a "
+            "header's name, as in `HAS(<a.h>)`, or a sign follows a number that ends in `E`, as in "
+            "`0x1E - 1`, since one may change there what C reads. `A && B` and `B && A` are "
+            "different conditions"
+        ) in flattened(SPEC)
+        assert (
+            "One written with other spaces between its parts is the same condition, and no change "
+            "([section 3.3.1.4](#3314-description-and-condition))."
+        ) in flattened(SPEC)
+        assert (
+            "Two conditions that differ in the spaces between their parts alone are one: "
+            "``CFG_A>1`` and ``CFG_A > 1`` agree. ``A && B`` and ``B && A`` do not"
+        ) in flattened(PAGES["docs/file_formats/component.rst"])
+        assert (
+            "One written with other spaces, ``CFG_A > 1`` for ``CFG_A>1``, is the same condition "
+            "and no change."
+        ) in flattened(COMPARING_DELIVERIES)
+        assert component_module.same_condition("CFG_A>1", "CFG_A > 1")
+        for one, other in (
+            ("A && B", "B && A"),
+            ("defined CFG_A", "definedCFG_A"),
+            ("C == ' '", "C == '  '"),
+            ("__has_include(<a b.h>)", "__has_include(<ab.h>)"),
+            ("HAS(<a.h>) && CFG_A", "HAS(<a.h>)  &&  CFG_A"),
+            ("0x1E - 1 > CFG_A", "0x1E - 1  >  CFG_A"),
+        ):
+            assert not component_module.same_condition(one, other)
 
     @staticmethod
     def taken(condition: str) -> bool:

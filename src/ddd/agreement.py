@@ -27,6 +27,7 @@ from ddd.image_types import (
     UNCOMPARED,
     Apart,
     ExternComparison,
+    as_c_has_it,
     counted,
     declared_apart,
     kind_of,
@@ -136,8 +137,10 @@ def _differences(
         found.append(_Difference("width", *(counted(width, "bit") for width in widths)))
     if holds.dimensions != shape:
         found.append(_Difference("shape", _shape(shape), _shape(holds.dimensions)))
-    if qualifiers is not None and qualifiers != (holds.const, holds.volatile):
-        carried = _qualifiers(holds.const, holds.volatile)
+    # The qualifiers of an _Atomic variable are its own on either side of the _Atomic.
+    bare = peeled(held, compared=True)
+    if qualifiers is not None and qualifiers != (bare.const, bare.volatile):
+        carried = _qualifiers(bare.const, bare.volatile)
         found.append(_Difference(_QUALIFIERS, _qualifiers(*qualifiers), carried))
     return found
 
@@ -153,7 +156,7 @@ def _numeric(core: CType, datatype: Datatype, spelled: str, *, bitfield: bool) -
                 f"{counted(core.size, 'byte')} ({spelled})",
             )
         )
-    kind = kind_of(core)
+    kind = kind_of(as_c_has_it(core))
     wanted = _declared_kind(datatype)
     # A boolean of one byte is as often an unsigned one - AUTOSAR's boolean is - and C's own is
     # a base type of its own: the description's boolean is either.

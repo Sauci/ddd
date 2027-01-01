@@ -95,6 +95,7 @@ from ddd.models import (
     written_elements_problem,
 )
 from ddd.models.common import InitProblem, first_fall, init_problem
+from ddd.models.component import same_condition
 from ddd.models.reserved import (
     C_KEYWORDS,
     external_header_key,
@@ -4914,7 +4915,7 @@ class _Analysis:
                 notes=note,
             )
 
-        if reference.condition != other.condition:
+        if not same_condition(reference.condition, other.condition):
             self._bag.add(
                 "condition-mismatch",
                 f"'{other.name}': component '{other.component_name}' uses condition "
@@ -4993,7 +4994,7 @@ class _Analysis:
         holds the curve and not the axis, and the a2l of that build cannot name the axis: it
         leaves the curve out with it, as it leaves an axis indexed by an object that went
         without its input quantity. The same for an axis over a conditional input, or two
-        different conditions, which are compared as text as every condition is. A referrer under
+        different conditions (:func:`~ddd.models.component.same_condition`). A referrer under
         a condition over an unconditional object is fine, and so are two objects under the
         same one. A warning, as ``point-counts-mismatch`` beside it is, for the same standing:
         the project generates and a build with the condition holding is right; it is the one
@@ -5004,7 +5005,11 @@ class _Analysis:
             reference = variable.producer or variable.declarations[0]
             for name in variable.definition.references.values():
                 target = by_name.get(name)
-                if target is None or not target.condition or target.condition == variable.condition:
+                if (
+                    target is None
+                    or not target.condition
+                    or same_condition(target.condition, variable.condition)
+                ):
                     continue
                 self._bag.add(
                     "condition-mismatch",

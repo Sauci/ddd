@@ -56,6 +56,7 @@ from ddd.models import (
     is_below,
     largest_term,
 )
+from ddd.models.component import same_condition
 from ddd.models.conversion import TablePoint
 from ddd.unshown import NOTHING, LeftOut, Unshown
 
@@ -1891,7 +1892,7 @@ def _compare_declaration(
                 location,
             )
 
-    if old.condition != new.condition:
+    if not same_condition(old.condition, new.condition):
         check, consequence = _condition_change(
             old, new, baseline_alone=baseline_alone, candidate_alone=candidate_alone
         )

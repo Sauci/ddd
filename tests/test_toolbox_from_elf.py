@@ -278,6 +278,58 @@ class TestSelect:
             ("defined in 'unit_b.c'", Location(Path("unit_b.c"), line=8)),
         )
 
+    def test_the_prefix_offered_is_one_that_is_then_described(self) -> None:
+        """A tool makes the name of one unit's variable local (``objcopy --localize-symbol``), and
+        ``-Wl,-x`` drops what is local: that unit's variable is refused as ``elf-no-storage``,
+        and its prefix was the one offered."""
+        img = image(
+            stored("Twin", unit="unit_a.c", address=0x100),
+            stored("Twin", unit="unit_b.c", address=0x102),
+            objects=frozenset({("Twin", 0x102)}),
+        )
+        description, bag = run(img, "Twin")
+        assert [d.check for d in bag.sorted] == ["elf-symbol-ambiguous"]
+        assert bag.sorted[0].message.endswith("prefix it with one, as 'unit_b.c:Twin'")
+        description, bag = run(img, "unit_b.c:Twin")
+        assert (names(description), bag.has_errors) == (["Twin"], False)
+        assert [d.check for d in run(img, "unit_a.c:Twin")[1].sorted] == ["elf-no-storage"]
+
+    def test_nor_is_the_one_offered_that_names_another_unit_too(self) -> None:
+        """A prefix takes the trailing parts of a path, so that of a unit at the root takes the one
+        of its name in a folder as well, and asked for so, the name was as ambiguous as before."""
+        img = image(
+            stored("Twin", unit="gain.c", address=0x100),
+            stored("Twin", unit="lib\\gain.c", address=0x102),
+        )
+        bag = run(img, "Twin")[1]
+        assert bag.sorted[0].message.endswith("prefix it with one, as 'lib\\gain.c:Twin'")
+        description, bag = run(img, "lib\\gain.c:Twin")
+        assert (names(description), bag.has_errors) == (["Twin"], False)
+        assert [d.check for d in run(img, "gain.c:Twin")[1].sorted] == ["elf-symbol-ambiguous"]
+
+    def test_a_static_of_an_image_that_keeps_no_name_of_one_is_offered(self) -> None:
+        """It is read by its address alone there, and the global has to have its symbol."""
+        img = image(
+            stored("Twin", unit="unit_a.c", address=0x100),
+            stored("Twin", unit="unit_b.c", address=0x102, external=False),
+            objects=frozenset({("Other", 0x110)}),
+        )
+        bag = run(img, "Twin")[1]
+        assert bag.sorted[0].message.endswith("prefix it with one, as 'unit_b.c:Twin'")
+        description, bag = run(img, "unit_b.c:Twin")
+        assert (names(description), bag.has_errors) == (["Twin"], False)
+
+    def test_where_the_image_keeps_neither_one_with_an_address_is_offered(self) -> None:
+        bag = DiagnosticBag()
+        img = image(
+            stored("Twin", unit="unit_a.c", address=None, missing=THREAD_LOCAL),
+            stored("Twin", unit="unit_b.c", address=0x100, external=False),
+            stored("Twin", unit="unit_c.c", address=0x102, external=False),
+            local_objects=frozenset({("Other", 0x110)}),
+        )
+        assert chosen(img, "Twin", bag=bag) == []
+        assert bag.sorted[0].message.endswith("prefix it with one, as 'unit_b.c:Twin'")
+
     def test_its_unit_resolves_an_ambiguous_name(self) -> None:
         img = image(
             stored("Twin", unit="unit_a.c", address=0x100),

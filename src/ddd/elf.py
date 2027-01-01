@@ -871,6 +871,26 @@ def _named(error: Exception) -> str:
     return f"{name}: {message}"
 
 
+class _NotFound:
+    """A debug section the image holds and pyelftools did not find, in the place of the None it
+    leaves. Before ELF had a flag for it, GNU's tools named a section they compressed
+    ``.zdebug_info`` instead of ``.debug_info``, and one that did not get smaller stayed as it was:
+    pyelftools looks for all of them under the one name, or under the other. Whatever asks anything
+    of it refuses the image; one that nothing read points into, as ``.debug_aranges``, is asked
+    nothing."""
+
+    def __init__(self, shown: str) -> None:
+        self._shown = shown
+
+    def __getattr__(self, name: str) -> Any:
+        msg = (
+            f"'{self._shown}' is not an ELF image this tool can read: its debug information is "
+            f"compressed in part, in the old form of .zdebug_info, which this tool does not read; "
+            f"undo it with objcopy --decompress-debug-sections"
+        )
+        raise ElfReadError(msg)
+
+
 def _image(path: Path, contents: bytes) -> Image:
     shown = path.as_posix()
     elf = ELFFile(io.BytesIO(contents))
@@ -909,12 +929,16 @@ def _image(path: Path, contents: bytes) -> Image:
             )
             raise ElfReadError(msg)
     dwarf = elf.get_dwarf_info(relocate_dwarf_sections=False, follow_links=False)
+    for stored in elf.iter_sections():
+        attribute = f"{stored.name.removeprefix('.').removeprefix('z')}_sec"
+        if getattr(dwarf, attribute, stored) is None:
+            setattr(dwarf, attribute, _NotFound(shown))
     compile_units = list(dwarf.iter_CUs())
     # A DWARF 4 type unit's entries count their offsets from .debug_types's own start, which
     # collides with .debug_info's; a DWARF 5 one sits in .debug_info with ordinary offsets, but
     # pyelftools resolves no signature at all. gcc's -fdebug-types-section read as it is gave wrong
     # types at DWARF 4 and a KeyError at 5 (measured with gcc 15.2).
-    if elf.get_section_by_name(".debug_types") is not None or any(
+    if any(elf.get_section_by_name(name) for name in (".debug_types", ".zdebug_types")) or any(
         cu.header.get("unit_type") == "DW_UT_type" for cu in compile_units
     ):
         msg = (

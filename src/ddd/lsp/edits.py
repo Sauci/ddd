@@ -56,7 +56,7 @@ from __future__ import annotations
 
 import contextlib
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 from functools import partial
@@ -489,11 +489,14 @@ def _joined(
     reached = _reached(sending, asked, name, cache, elsewhere)
     if reached is None:
         return None
+    settled, measured = reached
     joined: list[Reconciliation] = []
     for fix, decision in offered.items():
         if fix in differing:
             continue
-        spread = _spread(decision, name, reached[fix]) if decision.spreads else decision
+        spread = (
+            _spread(decision, name, settled[fix], measured[fix]) if decision.spreads else decision
+        )
         if spread is not None:
             joined.append(spread)
     kept = {_fix(decision) for decision in joined}
@@ -512,10 +515,11 @@ def _reached(
     name: str,
     cache: dict[Path, Document],
     elsewhere: Elsewhere,
-) -> dict[_Fix, list[Settlement]] | None:
+) -> tuple[dict[_Fix, list[Settlement]], dict[_Fix, set[Site | None]]] | None:
     """Each decision sending this declaration's answer out, settled in every project holding the
     document, and then in every project holding a file one of them writes there, until none is
-    new; ``None`` where a project reached so may not be edited.
+    new, and the declarations that the others are measured against in those projects, for its key
+    (:func:`_measured_against`); ``None`` where a project reached so may not be edited.
 
     A component linked into two images is in two projects, and a value written into it is
     written for both: a reader's unit sent into the writer two images share is the writer's in
@@ -524,6 +528,7 @@ def _reached(
     a project one of them reaches is settled by the others too, for the variable they all settle.
     """
     settled: dict[_Fix, list[Settlement]] = {fix: [] for fix in sending}
+    measured: dict[_Fix, set[Site | None]] = {fix: set() for fix in sending}
     seen: set[Path] = set()
     projects: Sequence[Asked] = asked
     while projects:
@@ -533,6 +538,7 @@ def _reached(
             for fix, decision in sending.items():
                 settlement = settle(each.built, name, decision.key, _spread_value(decision), cache)
                 settled[fix].append(settlement)
+                measured[fix].add(_measured_against(each.built, name, decision.key, cache))
                 written.update(change.site.path for change in settlement.changes)
         if not written:
             # Nothing is sent out: no file is written, and none of another project is reached.
@@ -541,11 +547,39 @@ def _reached(
         if held is None:
             return None
         projects = [each for each in held if each.description not in seen]
-    return settled
+    return settled, measured
+
+
+def _measured_against(
+    built: Index, name: str, key: str, cache: dict[Path, Document]
+) -> Site | None:
+    """The declaration of ``name`` that a ``definition-mismatch`` compares the ``key`` of the others
+    with, or ``None`` in a project where it compares none.
+
+    It is the one the analysis builds the object from: of several producers the ``local`` one, or
+    else the first by the name of its component, and where nothing produces it the first one read.
+    Where that one leaves the key to whoever states it (:data:`DEFERRED_KEYS`), it is the first one
+    read that does.
+    """
+    producers = sorted(
+        built.producers.get(name, ()),
+        key=lambda site: (built.scopes[site] != "local", built.components[site.path]),
+    )
+    return next(
+        (
+            site
+            for site in (*producers[:1], *built.declarations.get(name, ()))
+            if key not in DEFERRED_KEYS or _states(built, site, name, key, cache)
+        ),
+        None,
+    )
 
 
 def _spread(
-    decision: Reconciliation, name: str, settlements: Sequence[Settlement]
+    decision: Reconciliation,
+    name: str,
+    settlements: Sequence[Settlement],
+    measured: Collection[Site | None],
 ) -> Reconciliation | None:
     """A decision sending this declaration's answer out, over every project it reaches, or
     nothing where that is not one fix the editor offers.
@@ -558,7 +592,9 @@ def _spread(
     that read the other declarations withhold, and a rename beside it is refused. Nor is a key
     taken out while a declaration naming a type that states it is among those that cannot lose it,
     this one or another: that declaration goes on stating the key whatever the rest lose, and the
-    silence spread to them is not one it shares.
+    silence spread to them is not one it shares. Nor is anything sent out past one of ``measured``,
+    the declarations that the others are measured against, that cannot take it: the finding that
+    the fix is offered for would stay, and every declaration the fix wrote be given one.
     """
     raw = _spread_value(decision)
     changes: dict[Site, Settled] = {}
@@ -570,6 +606,8 @@ def _spread(
             changes.setdefault(change.site, change)
     reasons = {left.reason for left in unsettled.values()}
     if "unreachable" in reasons or (raw is None and "type" in reasons):
+        return None
+    if any(site in unsettled for site in measured):
         return None
     taken = tuple(change for site, change in changes.items() if site not in unsettled)
     if not taken:
@@ -659,8 +697,8 @@ def reconciliations(
     A way sending this declaration's answer out is answered with every declaration it leaves out
     among its settlement's ``unsettled``, which the page refuses whole. The editor puts every
     project's ways together (:func:`_joined`), settles such a way again over every project it
-    reaches, and withholds it there for a declaration whose buffer moved or whose type keeps the
-    key it takes out (:func:`_spread`).
+    reaches, and withholds it there for a declaration whose buffer moved, whose type keeps the
+    key it takes out, or that the others are measured against (:func:`_spread`).
 
     The declaration asked at is the one the index found at ``path`` resolved, which is how every
     site of the index is spelled. An editor sends the path it opened the document under, through a

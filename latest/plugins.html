@@ -435,7 +435,9 @@ failing key, or, from a <code class="docutils literal notranslate"><span class="
 object of one of several kinds, a discriminated union, pydantic’s own location holds the name of
 the kind as well, <code class="docutils literal notranslate"><span class="pre">pin.adc.size</span></code>, and the finding is at the key of the file, <code class="docutils literal notranslate"><span class="pre">pin.size</span></code>. Of a
 union whose types nothing tells apart, <code class="docutils literal notranslate"><span class="pre">Adc</span> <span class="pre">|</span> <span class="pre">Pwm</span></code>, the name of the class stays, to say which of
-them wants what: <code class="docutils literal notranslate"><span class="pre">pin.Adc.size</span></code> and <code class="docutils literal notranslate"><span class="pre">pin.Pwm.type</span></code>. Anything else the
+them wants what: <code class="docutils literal notranslate"><span class="pre">pin.Adc.size</span></code> and <code class="docutils literal notranslate"><span class="pre">pin.Pwm.type</span></code>. Of a text that a model reads as several
+values, <code class="docutils literal notranslate"><span class="pre">&quot;PZ99&quot;</span></code> as a port and a bit, each that is refused is a finding at the text, <code class="docutils literal notranslate"><span class="pre">pin</span></code>, and
+one that the text lacks is named there: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">key</span> <span class="pre">&quot;bit&quot;:</span> <span class="pre">Field</span> <span class="pre">required</span></code>. Anything else the
 model raises is the plugin’s own defect and is reported the way a hook’s is - one line naming the
 plugin, exit 2, <code class="docutils literal notranslate"><span class="pre">plugin-invalid</span></code> in the language server and beside the listing of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span></code>
 and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">artefacts</span></code>, which exit 0.</p>

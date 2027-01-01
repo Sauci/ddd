@@ -347,7 +347,9 @@ failing key, or, from a ``@model_validator``, at the block it refuses whole. Whe
 object of one of several kinds, a discriminated union, pydantic's own location holds the name of
 the kind as well, ``pin.adc.size``, and the finding is at the key of the file, ``pin.size``. Of a
 union whose types nothing tells apart, ``Adc | Pwm``, the name of the class stays, to say which of
-them wants what: ``pin.Adc.size`` and ``pin.Pwm.type``. Anything else the
+them wants what: ``pin.Adc.size`` and ``pin.Pwm.type``. Of a text that a model reads as several
+values, ``"PZ99"`` as a port and a bit, each that is refused is a finding at the text, ``pin``, and
+one that the text lacks is named there: ``the key "bit": Field required``. Anything else the
 model raises is the plugin's own defect and is reported the way a hook's is - one line naming the
 plugin, exit 2, ``plugin-invalid`` in the language server and beside the listing of ``ddd sources``
 and ``ddd artefacts``, which exit 0.

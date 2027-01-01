@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -1980,12 +1981,18 @@ class _Loader:
                 "schema", f"plugin '{name}' takes no 'extensions' block on {where}", location
             )
             return None
+        kept = copy.deepcopy(block)
         try:
             with guarding_plugin_model(name, "validating an 'extensions' block"):
                 return model.model_validate(block)
         except ValidationError as error:
             report_validation_error(
-                location.path, error, self._bag, prefix=location.pointer, document=block
+                location.path,
+                error,
+                self._bag,
+                prefix=location.pointer,
+                document=_as_written(block, kept),
+                model=model,
             )
         except PluginError as error:
             if not self._plugin_defects_are_findings:
@@ -2202,21 +2209,35 @@ def _read_bytes(path: Path, bag: DiagnosticBag, origin: Location | None) -> byte
     return None
 
 
+def _as_written(block: dict[str, Any], kept: dict[str, Any]) -> dict[str, Any]:
+    """``block``, which a plugin's model has refused, or where a validator of the plugin's has
+    changed it in place ``kept``, a copy from before: the file still has a key that was taken out
+    of it. What was put into it may be anything, and refuse to be compared."""
+    try:
+        return block if block == kept else kept
+    except Exception:
+        return kept
+
+
 def report_validation_error(
     path: Path,
     error: ValidationError,
     bag: DiagnosticBag,
     prefix: str = "",
     document: Any = None,
+    model: type[BaseModel] | None = None,
 ) -> None:
     """One ``schema`` finding per place, in DDD's words (:func:`ddd.models.refusals.refusals`);
     ``prefix`` is the pointer of a nested document.
 
     ``document`` is the data that was validated, that object and no copy of it, so that the pointer
     can tell a key of it from the name of a union branch; without it the shape of each segment
-    decides.
+    decides. ``model`` is the plugin's model that refused it, whose kinds are told by its schema
+    alone: a key of the plugin's own may be named like a kind of DDD's. Only where a validator of
+    the plugin's has changed that object is ``document`` a copy of it, from before.
     """
-    for place, sentence in refusals(error, document, _UNION_TAGS):
+    tags = _UNION_TAGS if model is None else frozenset()
+    for place, sentence in refusals(error, document, tags, model=model):
         bag.add(*_schema_at(path, prefix, place, sentence))
 
 

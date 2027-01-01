@@ -938,8 +938,8 @@ A build of DDD from its sources, and a release of it:
   ended in `no work to do` over a stale dictionary.  The module now watches every wildcard, those of
   the projects included as well, so such a file re-runs the configure, and the generation and the
   a2l step when a file leaves.  The configure writes `<stem>_ddd_sources.txt`, new, in the call's
-  binary directory, rewriting it only when it differs.  A `**` include is scanned at every build.
-  Nothing to migrate.
+  binary directory, rewriting it only when it differs.  A `**` include is scanned at every build,
+  without the links below the `**`.  Nothing to migrate.
 
 * **A call the module cannot honour fails the configure, naming why.**  `ddd_add_component()` took a
   project file for a component's description, and the next configure found no components; it now

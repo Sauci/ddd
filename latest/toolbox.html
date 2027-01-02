@@ -412,7 +412,11 @@ one built with gcc’s link-time optimisation (<code class="docutils literal not
 information is compressed with zstd rather than zlib (<code class="docutils literal notranslate"><span class="pre">-gz=zlib</span></code>), a debug-only companion,
 whose sections hold none of the program, or a damaged file - is a usage error,
 exit <code class="docutils literal notranslate"><span class="pre">2</span></code>, and the message names the flag to build it with or without where one would do. So
-are a malformed argument and an <code class="docutils literal notranslate"><span class="pre">-o</span></code> naming the image, refused before the image is read.</p>
+are a malformed argument and an <code class="docutils literal notranslate"><span class="pre">-o</span></code> naming the image, refused before the image is read.
+Debug information compressed in GNU’s old form, in sections named <code class="docutils literal notranslate"><span class="pre">.zdebug_info</span></code> and the like, is
+read where the linker compressed every section the tool needs. It leaves one as it was that would
+not get smaller, as it does in a small program; the image is then refused, and the message names
+the command that undoes the compression, <code class="docutils literal notranslate"><span class="pre">objcopy</span> <span class="pre">--decompress-debug-sections</span></code>.</p>
 <section id="the-findings">
 <h3>The findings<a class="headerlink" href="#the-findings" title="Link to this heading"></a></h3>
 <p>They are the tool’s own rather than checks of the catalogue: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code> does not list them

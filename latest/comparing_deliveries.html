@@ -584,14 +584,15 @@ object nobody reads stay <code class="docutils literal notranslate"><span class=
 under the path of each leaf the two deliveries share, since a dataset is keyed by it, and each leaf
 answers for the readers of its variable. <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">renamed-object=ignore</span></code> relaxes the warning only: an
 id carries one severity, so the error stands under its own.</p>
-<p>Wrapping an object a component reads in a condition costs its readers the same. Where the
-condition is false the object is neither declared nor defined, so the builds of a reader compiled
-against the baseline, which looks for it in every build, no longer link there. Adding a
-condition to such an object, or replacing one with another - which DDD cannot weigh, and takes
-as the builds the object is present in changing - is <code class="docutils literal notranslate"><span class="pre">narrowed-condition</span></code>, an error, naming
-the readers. A condition going away puts the object in every build and stays
-<code class="docutils literal notranslate"><span class="pre">changed-condition</span></code>, a warning, as does any change of a condition on an object nobody reads.
-<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">changed-condition=ignore</span></code> relaxes the warning only, and does not reach this error.</p>
+<p>Wrapping an object a component reads in a condition costs its readers the same. Where the condition
+is false the object is neither declared nor defined, so the builds of a reader compiled against the
+baseline, which looks for it in every build, no longer link there. Adding a condition to such an
+object, or replacing one with another - which DDD cannot weigh, and takes as the builds the object
+is present in changing - is <code class="docutils literal notranslate"><span class="pre">narrowed-condition</span></code>, an error, naming the readers. One written with
+other spaces, <code class="docutils literal notranslate"><span class="pre">CFG_A</span> <span class="pre">&gt;</span> <span class="pre">1</span></code> for <code class="docutils literal notranslate"><span class="pre">CFG_A&gt;1</span></code>, is the same condition and no change. A condition going
+away puts the object in every build and stays <code class="docutils literal notranslate"><span class="pre">changed-condition</span></code>, a warning, as does any change
+of a condition on an object nobody reads. <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">changed-condition=ignore</span></code> relaxes the warning only,
+and does not reach this error.</p>
 <p>The condition of an input of a component read alone is graded apart where the candidate is read
 alone too, the component’s next version, and does not produce the object. Neither side then holds a
 producer of what the component reads, so the condition recorded on the object is the one the
@@ -999,22 +1000,23 @@ to compare with until its plugin is loaded, so a <code class="docutils literal n
 alone. <code class="docutils literal notranslate"><span class="pre">--standalone</span></code> does reach
 it, because that states how the file was handed over - a component read on its own - and the
 baseline was handed over the same way; <a class="reference internal" href="#comparing-a-component-on-its-own"><span class="std std-ref">Comparing a component on its own</span></a> has its rules.</p>
-<p>Its errors are another matter. A baseline whose own components disagree has no dictionary that
-can be trusted, so every error it produces is carried over under the <code class="docutils literal notranslate"><span class="pre">in</span> <span class="pre">the</span> <span class="pre">baseline:</span></code>
-prefix, at the severity its own analysis gave it, and the run fails on them: the comparison is
-made, the errors are reported beside it and the verdict is a refusal, whether the candidate is a
-dump or a description.
-A candidate given as a description is analysed all the same, and all its
-findings and its renames are reported - a broken baseline withholds nothing of the candidate’s,
-under <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--baseline</span></code> as under <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code>. A baseline that could not be read at all,
-as in the missing-file example above, is carried over in the same way, but has no dictionary to
-compare with: no verdict is printed and no renames file is written, while the candidate’s own
-findings are still reported. A promotion of this run does not make one of them an error, and a
-<code class="docutils literal notranslate"><span class="pre">-W</span></code> that relaxes the check relaxes it. The one exception is the <code class="docutils literal notranslate"><span class="pre">plugin-skipped</span></code> of a run given
-<code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>, carried and prefixed alike but graded as the run grades its own findings,
-since that the baseline’s plugin did not run is the run’s doing. A baseline that is to be
-compared against has to be one that checks clean of errors on its own, under the project’s own
-policy.</p>
+<p>Its errors are another matter. A baseline whose own components disagree has no dictionary that can
+be trusted, so every error it produces is carried over under the <code class="docutils literal notranslate"><span class="pre">in</span> <span class="pre">the</span> <span class="pre">baseline:</span></code> prefix, at the
+severity its own analysis gave it, and the run fails on them: the comparison is made, the errors are
+reported beside it and the verdict is a refusal, whether the candidate is a dump or a description. A
+candidate given as a description is analysed all the same, and all its findings and its renames are
+reported - a broken baseline withholds nothing of the candidate’s, under <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--baseline</span></code> as
+under <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code>. The other way round the two commands differ: where the project does not load,
+or loads with an error that stops it being analysed, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--baseline</span></code> reports the project’s
+errors and does not read the baseline, whose own come once those are mended, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code>
+reports both. A baseline that could not be read at all, as in the missing-file example above, is
+carried over in the same way, but has no dictionary to compare with: no verdict is printed and no
+renames file is written, while the candidate’s own findings are still reported. A promotion of this
+run does not make one of them an error, and a <code class="docutils literal notranslate"><span class="pre">-W</span></code> that relaxes the check relaxes it. The one
+exception is the <code class="docutils literal notranslate"><span class="pre">plugin-skipped</span></code> of a run given <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>, carried and prefixed alike but
+graded as the run grades its own findings, since that the baseline’s plugin did not run is the run’s
+doing. A baseline that is to be compared against has to be one that checks clean of errors on its
+own, under the project’s own policy.</p>
 <p>A dictionary dumped from a project that failed holds what the analysis left it: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> exits
 1 on an input nobody produces and writes the file. Given as the candidate, an object that lost its
 producer while a component still reads it is <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code>, an error, as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> says

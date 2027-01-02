@@ -401,25 +401,27 @@ the producer’s value first, and the producer its own, sent out. The first is m
 fix, the one the editor’s automatic fix applies, only where it goes the owner’s way: where that way
 is not offered, none is marked, rather than the other way round, and none is where two components
 write the variable, or none does, which leaves it no owner.</p>
-<p id="editor-a-file-that-does-not-load">A fix is offered only where every file it writes still loads, as far as the declaration and the
-type it names can say. Some rules hold between keys, and the models say them: an enumeration, or a
-table that does not interpolate, needs an integer datatype, and a string a byte datatype, one
-dimension, no unit and no limits. Three
-more are the analysis’s, and need no more of the project to be asked: the limits a datatype and a
-conversion derive have to stay finite where the declaration states none, which a <code class="docutils literal notranslate"><span class="pre">float64</span></code> under
-a factor of two does not; a shape stays within the caps on its dimensions and on the elements its
-numbers come to, a constant it names counted as one; and a declaration naming a string type
-states exactly one dimension and no display
-format, which only the type says. A fix that would write a <code class="docutils literal notranslate"><span class="pre">float32</span></code> under an enumeration, a
-unit beside a string, or a <code class="docutils literal notranslate"><span class="pre">float64</span></code> under a factor of two into a declaration stating no
-limits, or take the one dimension out of a declaration naming a string type, would leave a file
-the project refuses - a <code class="docutils literal notranslate"><span class="pre">schema</span></code> error, which no severity turns down, after which
-the project is no longer analysed and every further fix is refused - so it is not offered. A fix
-that reaches several declarations is offered for those that load. What needs more of the project
-than the declaration and its type is not asked: whether a type or an axis it names is declared, the
-number a constant a shape names comes to, the leaves of an array of structures, the elements of a
-map over its axes, a plugin’s <code class="docutils literal notranslate"><span class="pre">extensions</span></code>. A fix may reach one of those, and the next analysis
-reports it - as it reports a range wider than the datatype, which only loads.</p>
+<p id="editor-a-file-that-does-not-load">A fix is offered only where every file it writes still loads, as far as the declaration and the type
+it names can say. Some rules hold between keys, and the models say them: an enumeration, or a table
+that does not interpolate, needs an integer datatype, and a string a byte datatype, one dimension,
+no unit and no limits. Three more are the analysis’s, and need no more of the project to be asked:
+the limits a datatype and a conversion derive have to stay finite where the declaration states none,
+which a <code class="docutils literal notranslate"><span class="pre">float64</span></code> under a factor of two does not; a shape stays within the caps on its dimensions
+and on the elements its numbers come to, a constant it names counted as one; and a declaration
+naming a string type states exactly one dimension and no display format, which only the type says. A
+fix that would write a <code class="docutils literal notranslate"><span class="pre">float32</span></code> under an enumeration, a unit beside a string, or a <code class="docutils literal notranslate"><span class="pre">float64</span></code>
+under a factor of two into a declaration stating no limits, or take the one dimension out of a
+declaration naming a string type, would leave a file the project refuses - a <code class="docutils literal notranslate"><span class="pre">schema</span></code> error, which
+no severity turns down, after which the project is no longer analysed and every further fix is
+refused - so it is not offered. A fix that reaches several declarations is offered for those that
+load, unless one of those it would leave out is the declaration that the others are held to, the
+producing component’s, or the first one read where none produces the variable, or, for the limits,
+the first that states them where the producing component does not: the finding would stay, and each
+declaration the fix wrote would have one of its own. What needs more of the project than the
+declaration and its type is not asked: whether a type or an axis it names is declared, the number a
+constant a shape names comes to, the leaves of an array of structures, the elements of a map over
+its axes, a plugin’s <code class="docutils literal notranslate"><span class="pre">extensions</span></code>. A fix may reach one of those, and the next analysis reports
+it - as it reports a range wider than the datatype, which only loads.</p>
 <p>A component linked into two images is in two projects, and a fix the two offer alike is offered
 once. A fix sending this declaration’s value out, or taking a key out of the others, reaches the
 declarations of both images, and of every image holding a file it writes, until none is new, as a

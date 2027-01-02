@@ -511,6 +511,9 @@ own code is guarded by a wider condition may reasonably repeat the narrower one 
 and a project migrating from one feature macro to another goes through a state where the two
 spellings coexist. What DDD refuses to do is decide silently, which is why the message names
 both conditions and says which one won.</p>
+<p>Two conditions that differ in the spaces between their parts alone are one: <code class="docutils literal notranslate"><span class="pre">CFG_A&gt;1</span></code> and
+<code class="docutils literal notranslate"><span class="pre">CFG_A</span> <span class="pre">&gt;</span> <span class="pre">1</span></code> agree. <code class="docutils literal notranslate"><span class="pre">A</span> <span class="pre">&amp;&amp;</span> <span class="pre">B</span></code> and <code class="docutils literal notranslate"><span class="pre">B</span> <span class="pre">&amp;&amp;</span> <span class="pre">A</span></code> do not, since DDD runs no preprocessor to find that
+they mean the same.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><code class="docutils literal notranslate"><span class="pre">storage-mismatch</span></code> applies the same principle to how the a2l presents an object - a

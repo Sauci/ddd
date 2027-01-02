@@ -589,8 +589,21 @@ def _refusal_reason(
     a run's own findings, and inside a sentence that has already named the baseline it reads as
     a stutter. ``read_baseline`` never answers ``None`` without forwarding at least one error
     first, so there is always one.
+
+    Its place goes before it, as the words of most name no key: "Field required" was all that was
+    said of a project of many files. That is where in the baseline it is, which the sentence has
+    named, or else the file by its whole path, as the baseline is named, and where in it: the open
+    project may well have a file of the same name. How many more there are goes after it, since the
+    page shows none of them.
     """
-    return _refused(path, refusal, diagnostics[0].message.removeprefix(BASELINE_PREFIX), plugins)
+    first, *more = diagnostics
+    at = first.location or Location(path)
+    place = at.inside if at.path == path else at.render()
+    detail = f"{place}: " if place else ""
+    detail += first.message.removeprefix(BASELINE_PREFIX)
+    if more:
+        detail += f" (and {len(more)} more error{'s' if len(more) != 1 else ''})"
+    return _refused(path, refusal, detail, plugins)
 
 
 def _refused(path: Path, refusal: Refusal, detail: str, plugins: Iterable[Path]) -> str:

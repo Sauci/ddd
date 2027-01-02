@@ -14886,6 +14886,43 @@ class TestAddingAFile:
             },
         )
 
+    def test_an_error_of_a_file_s_text_is_told_with_its_place(self, tmp_path: Path) -> None:
+        """Its words are of a key or of a line that they do not name, and the page has the file
+        beside them and no more: "Field required" was all that it said."""
+        broken = component("B", declare("output", "Torque", unit="Nm"))
+        del broken["component"]["interface"][0]["definition"]["kind"]
+        files = {
+            **ADDABLE,
+            "b.ddd.json": broken,
+            "q/q.ddd.json": project("Q", "half.ddd.json", "gone.ddd.json", "../lib/l.ddd.json"),
+            "q/half.ddd.json": "{\n  nope",
+        }
+        api = opened(tmp_path, files)
+
+        def brought(path: str) -> list[tuple[str, str, str]]:
+            reply = files_plan(api, "add", path=path)
+            return [(one["file"], one["check"], one["message"]) for one in reply.body["brings"]]
+
+        assert brought("b.ddd.json") == [
+            (
+                posix(tmp_path, "b.ddd.json"),
+                "schema",
+                "component.interface[0].definition.kind: Field required",
+            )
+        ]
+        assert brought("q/q.ddd.json") == [
+            (
+                posix(tmp_path, "q/half.ddd.json"),
+                "json-syntax",
+                "line 2, column 3: Expecting property name enclosed in double quotes",
+            ),
+            (
+                posix(tmp_path, "q/q.ddd.json"),
+                "file-not-found",
+                f"project.includes[1]: file '{posix(tmp_path, 'q/gone.ddd.json')}' does not exist",
+            ),
+        ]
+
     def test_a_file_bringing_nothing_brings_nothing(self, tmp_path: Path) -> None:
         body = files_plan(opened(tmp_path, ADDABLE), "add", path="c.ddd.json").body
         assert (body["unjudged"], body["brings"], body["kept_by"]) == (None, [], None)

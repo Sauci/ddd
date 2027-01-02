@@ -406,6 +406,10 @@ and a project migrating from one feature macro to another goes through a state w
 spellings coexist. What DDD refuses to do is decide silently, which is why the message names
 both conditions and says which one won.
 
+Two conditions that differ in the spaces between their parts alone are one: ``CFG_A>1`` and
+``CFG_A > 1`` agree. ``A && B`` and ``B && A`` do not, since DDD runs no preprocessor to find that
+they mean the same.
+
 .. note::
    ``storage-mismatch`` applies the same principle to how the a2l presents an object - a
    ``format`` string, a ``display_identifier``: a difference between components is reported,

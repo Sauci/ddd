@@ -320,8 +320,10 @@ class TestTheRefusals:
         (root / "empty.json").write_text("")
         with pytest.raises(BaselineRefusedError) as refused:
             compared(revision, root / "empty.json", root, {})
-        assert "in the baseline" not in str(refused.value)
-        assert str(refused.value).endswith("is not valid json: Expecting value")
+        baseline = posix(root, "empty.json")
+        assert str(refused.value) == (
+            f"the baseline '{baseline}' is not valid json: line 1, column 1: Expecting value"
+        )
 
     def test_a_baseline_that_is_neither_a_dictionary_nor_a_description_is_refused(
         self, tmp_path: Path
@@ -366,6 +368,61 @@ class TestTheRefusals:
         (root / "named.ddd.json").write_text(json.dumps(project("P ")), encoding="utf-8")
         with pytest.raises(BaselineRefusedError, match="is a description that could not be read"):
             compared(revision, root / "named.ddd.json", root, {})
+
+    @pytest.mark.parametrize(
+        ("files", "told"),
+        [
+            pytest.param(
+                {"p.ddd.json": {"project": {"includes": []}}},
+                "project.name: Field required",
+                id="a key of the baseline",
+            ),
+            pytest.param(
+                {"p.ddd.json": "{\n  nope"},
+                "line 2, column 3: Expecting property name enclosed in double quotes",
+                id="a line of the baseline",
+            ),
+            pytest.param(
+                {
+                    "p.ddd.json": project("P", "a.ddd.json"),
+                    "a.ddd.json": {"component": {"interface": [{}]}},
+                },
+                "{root}/a.ddd.json#component.interface[0].definition: Field required "
+                "(and 2 more errors)",
+                id="a key of a file it includes",
+            ),
+            pytest.param(
+                {"p.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": "{\n  nope"},
+                "{root}/a.ddd.json:2:3: Expecting property name enclosed in double quotes",
+                id="a line of a file it includes",
+            ),
+            pytest.param(
+                {"p.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": "[]"},
+                "{root}/a.ddd.json: expected a json object at the top level, found an array",
+                id="a file it includes",
+            ),
+            pytest.param(
+                {"p.ddd.json": project("P", "a.ddd.json", "b.ddd.json")},
+                "project.includes[0]: file '{root}/a.ddd.json' does not exist (and 1 more error)",
+                id="an entry of the baseline",
+            ),
+        ],
+    )
+    def test_a_mistake_is_told_with_its_place_and_how_many_more_there_are(
+        self, tmp_path: Path, files: dict[str, object], told: str
+    ) -> None:
+        """Most of what a file is refused for names no key, and the page shows nothing else of the
+        baseline's findings: "Field required" was the whole of what it said of a project of many
+        files. Of a file other than the baseline, which the sentence has named, the whole path: the
+        open project may well have one of the same name."""
+        root = tmp_path / "project"
+        revision = _revision(root, {"p.ddd.json": project("P")})
+        write_tree(root / "old", files)
+        with pytest.raises(BaselineRefusedError) as refused:
+            compared(revision, root / "old" / "p.ddd.json", root, {})
+        baseline = posix(root, "old/p.ddd.json")
+        reason = str(refused.value).removeprefix(f"the baseline '{baseline}' ")
+        assert reason.split(": ", 1)[1] == told.format(root=posix(root, "old"))
 
     def test_a_dump_this_ddd_cannot_read_is_still_a_dump(self, tmp_path: Path) -> None:
         """A dictionary from a newer DDD is precisely the file this one cannot judge by its own

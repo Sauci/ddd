@@ -121,6 +121,14 @@ def kind_of(core: CType) -> str | None:
     return None
 
 
+def as_c_has_it(core: CType) -> CType:
+    """``core``, a ``char16_t`` of C++ or the like, which is a type of its own there, as the
+    unsigned integer that it is in C; any other as it is."""
+    if isinstance(core, Base) and core.encoding == DW_ATE_UTF:
+        return replace(core, encoding=DW_ATE_UNSIGNED)
+    return core
+
+
 def counted(count: int, what: str) -> str:
     """``1 byte``, ``2 bytes``."""
     return f"{count} {what}" if count == 1 else f"{count} {what}s"
@@ -465,9 +473,7 @@ class ExternComparison(Comparison):
         return ours == theirs or ({ours, theirs} == _FLAG and _spelled(trail) not in self._numbers)
 
     def _kind(self, core: CType) -> tuple[str | None, int, int]:
-        if isinstance(core, Base) and core.encoding == DW_ATE_UTF:
-            core = replace(core, encoding=DW_ATE_UNSIGNED)
-        return super()._kind(core)
+        return super()._kind(as_c_has_it(core))
 
 
 def _one_shape(ours: tuple[int, ...], theirs: tuple[int, ...]) -> bool:

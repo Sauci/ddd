@@ -465,14 +465,15 @@ under the path of each leaf the two deliveries share, since a dataset is keyed b
 answers for the readers of its variable. ``-W renamed-object=ignore`` relaxes the warning only: an
 id carries one severity, so the error stands under its own.
 
-Wrapping an object a component reads in a condition costs its readers the same. Where the
-condition is false the object is neither declared nor defined, so the builds of a reader compiled
-against the baseline, which looks for it in every build, no longer link there. Adding a
-condition to such an object, or replacing one with another - which DDD cannot weigh, and takes
-as the builds the object is present in changing - is ``narrowed-condition``, an error, naming
-the readers. A condition going away puts the object in every build and stays
-``changed-condition``, a warning, as does any change of a condition on an object nobody reads.
-``-W changed-condition=ignore`` relaxes the warning only, and does not reach this error.
+Wrapping an object a component reads in a condition costs its readers the same. Where the condition
+is false the object is neither declared nor defined, so the builds of a reader compiled against the
+baseline, which looks for it in every build, no longer link there. Adding a condition to such an
+object, or replacing one with another - which DDD cannot weigh, and takes as the builds the object
+is present in changing - is ``narrowed-condition``, an error, naming the readers. One written with
+other spaces, ``CFG_A > 1`` for ``CFG_A>1``, is the same condition and no change. A condition going
+away puts the object in every build and stays ``changed-condition``, a warning, as does any change
+of a condition on an object nobody reads. ``-W changed-condition=ignore`` relaxes the warning only,
+and does not reach this error.
 
 The condition of an input of a component read alone is graded apart where the candidate is read
 alone too, the component's next version, and does not produce the object. Neither side then holds a
@@ -928,22 +929,23 @@ alone. ``--standalone`` does reach
 it, because that states how the file was handed over - a component read on its own - and the
 baseline was handed over the same way; :ref:`comparing-a-component-on-its-own` has its rules.
 
-Its errors are another matter. A baseline whose own components disagree has no dictionary that
-can be trusted, so every error it produces is carried over under the ``in the baseline:``
-prefix, at the severity its own analysis gave it, and the run fails on them: the comparison is
-made, the errors are reported beside it and the verdict is a refusal, whether the candidate is a
-dump or a description.
-A candidate given as a description is analysed all the same, and all its
-findings and its renames are reported - a broken baseline withholds nothing of the candidate's,
-under ``ddd check --baseline`` as under ``ddd compare``. A baseline that could not be read at all,
-as in the missing-file example above, is carried over in the same way, but has no dictionary to
-compare with: no verdict is printed and no renames file is written, while the candidate's own
-findings are still reported. A promotion of this run does not make one of them an error, and a
-``-W`` that relaxes the check relaxes it. The one exception is the ``plugin-skipped`` of a run given
-``--no-plugins``, carried and prefixed alike but graded as the run grades its own findings,
-since that the baseline's plugin did not run is the run's doing. A baseline that is to be
-compared against has to be one that checks clean of errors on its own, under the project's own
-policy.
+Its errors are another matter. A baseline whose own components disagree has no dictionary that can
+be trusted, so every error it produces is carried over under the ``in the baseline:`` prefix, at the
+severity its own analysis gave it, and the run fails on them: the comparison is made, the errors are
+reported beside it and the verdict is a refusal, whether the candidate is a dump or a description. A
+candidate given as a description is analysed all the same, and all its findings and its renames are
+reported - a broken baseline withholds nothing of the candidate's, under ``ddd check --baseline`` as
+under ``ddd compare``. The other way round the two commands differ: where the project does not load,
+or loads with an error that stops it being analysed, ``ddd check --baseline`` reports the project's
+errors and does not read the baseline, whose own come once those are mended, and ``ddd compare``
+reports both. A baseline that could not be read at all, as in the missing-file example above, is
+carried over in the same way, but has no dictionary to compare with: no verdict is printed and no
+renames file is written, while the candidate's own findings are still reported. A promotion of this
+run does not make one of them an error, and a ``-W`` that relaxes the check relaxes it. The one
+exception is the ``plugin-skipped`` of a run given ``--no-plugins``, carried and prefixed alike but
+graded as the run grades its own findings, since that the baseline's plugin did not run is the run's
+doing. A baseline that is to be compared against has to be one that checks clean of errors on its
+own, under the project's own policy.
 
 A dictionary dumped from a project that failed holds what the analysis left it: ``ddd dump`` exits
 1 on an input nobody produces and writes the file. Given as the candidate, an object that lost its

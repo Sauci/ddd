@@ -772,15 +772,19 @@ reaches the generated C comment and the A2L long identifier; a consumer's text r
 output. `condition` is per declaration as well but **should** agree, and
 `condition-mismatch` says so as a warning rather than an error, because components
 guarded by legitimately different expressions occur in practice. Conditions are
-compared as text, stripped of surrounding whitespace: `A && B` and `B && A` are different
-conditions, because deciding their equivalence would require a preprocessor, and a
-declaration stating no condition disagrees with one stating some. A reference is held to
-the same agreement: an object that refers to another one, a curve or a map to its axes and
-an axis to its input, **should** state the condition the other one does, or a condition
-of its own over an unconditional one; `condition-mismatch` says so, naming both, when the
-object referred to states a condition the referrer does not state. The dictionary records
-the producer's condition on the object, and every declaration's own condition with its
-declaring component.
+compared as they are written, but for the spaces between their parts: `CFG_A>1` and
+`CFG_A > 1` are one condition. A space that keeps two parts from being one counts, as in
+`defined CFG_A`, and so does one within a character constant or a header's name. Every space
+of a condition counts where a macro in it is given a header's name, as in `HAS(<a.h>)`, or a
+sign follows a number that ends in `E`, as in `0x1E - 1`, since one may change there what C
+reads. `A && B` and `B && A` are different conditions, because deciding their equivalence
+would require a preprocessor, and a declaration stating no condition disagrees with one
+stating some. A reference is held to the same agreement: an object that refers to another
+one, a curve or a map to its axes and an axis to its input, **should** state the condition
+the other one does, or a condition of its own over an unconditional one; `condition-mismatch`
+says so, naming both, when the object referred to states a condition the referrer does not
+state. The dictionary records the producer's condition on the object, and every declaration's
+own condition with its declaring component.
 
 #### 3.3.2 Naming a declared type
 
@@ -2093,7 +2097,8 @@ Warnings:
   C gives its kind, `const` on everything but a measurement and `volatile` where the description
   says so. A type is compared by what it resolves to, typedefs and qualifiers seen through: a
   `UWORD` defined as `uint16_t` agrees with a `uint16`, and a `uint32_t` behind a `uint16` does not.
-  A one byte unsigned integer agrees with a `boolean`, as AUTOSAR's does, and an enumeration of the
+  A one byte unsigned integer agrees with a `boolean`, as AUTOSAR's does, a `char16_t` or a
+  `char32_t` of a unit of C++ with the unsigned integer that it is in C, and an enumeration of the
   image with the integer of its size and its sign, which is what a description states for an enum
   object, an integer under an `enum` conversion; its enumerators are not compared.
   The member a path ends at is compared on its size, its encoding and its shape, its variable
@@ -2294,11 +2299,13 @@ the first time, which is no word on what it was. Where a component that the base
 produces the object in the candidate, it **shall** therefore be no `changed-storage`, no
 `changed-a2l` and no `changed-owner`. It is known not to be listed only where the candidate has
 every component of the baseline by its name: one that is not there may be the producer, under a new
-name. Whether the A2L carries the object is not its producer's alone to state, one component that
+name. Whether the A2L carries such an input is not its producer's alone to state, one component that
 asks for it being enough ([section 3.3.1.3](#3313-presentation)): where a component of the baseline
 asked for it and the candidate leaves it out, that **shall** be `changed-a2l`, and where none did,
-it is no change. What the A2L shows of a member is its type's to state, which both sides hold, and
-is compared. The volatility, which every declaration states, is still compared, and so are the
+it is no change. An output is compared as each side resolves it, so an `export: false` that a reader
+states, which the baseline was not shown, is `changed-a2l` there although nobody asked for the
+object. What the A2L shows of a member is its type's to state, which both sides hold, and is
+compared. The volatility, which every declaration states, is still compared, and so are the
 interface, the limits and the condition. A component of the baseline that produces the object now
 did change, whether or not it read the object before, and each of them is reported.
 
@@ -2327,35 +2334,37 @@ comparison with such a dump on either side takes it for a whole project's, whose
 as they were and whose conditions say where its objects are. Nor does it say which variables were
 left out of it: two such dumps that both lack one are compared without a word on it.
 
-A candidate given as a description is analysed too, and
-all of its findings are reported at their own severities, and its renames are written, whatever
-errors the baseline carries: a broken baseline withholds nothing of the candidate's, and one that
-could not be read at all, which leaves nothing to compare, still lets the candidate's findings be
-reported. A file that is neither a dictionary nor a description - it states no `format`, no
-`project` and no `component`, a file holding only a `name` among them - is no delivery, and is
-refused on either side in those words rather than read as an empty dictionary: the finding is
-`schema`, and the side is one that could not be read. The verdict is that
-the candidate can replace the baseline exactly when no finding of the run is reported as an error -
-the candidate's own, the baseline's carried ones and the comparison's alike - and the exit code
-follows the verdict ([section 7](#7-tool-interface)). `ddd compare`, `ddd check --baseline` and the
-Compare tab of `ddd gui` give one pair one verdict, since they ask one function: the tab counts the
-open project's own errors in it as the commands do, under the strictest reading of the build records
-that grade it, and says how many the project has of its own. A finding of the comparison, whichever
-check it is of, is graded so too: each record grades it by its `-W` and `--strict`, as a command
-given these options does, and the strictest of their severities counts. A record's `-W` naming a
-check that only a plugin of the baseline registers is one of the project's own errors in the tab,
-`plugin-invalid`, since the analysis of the project alone knows no such check, as `ddd check` given
-no baseline knows none; a command comparing with that baseline accepts it. While `plugin-changed`
-stands as an error, as it does by default, the tab counts it as one of the open project's own
-errors, so its verdict is a refusal until the server is restarted or the plugin's file holds the
-bytes it was imported from again, where the commands, which import every plugin afresh, never file
-it. A plugin that a baseline given as a description names by its path is held to the same: the tab
-files `plugin-changed` among the errors the baseline carries, prefixed as they are and graded as a
-finding of the comparison is. Where the tab refuses a baseline, it gives beside the reason, as far
-as the baseline could be read, the path of each such plugin that changed since the server imported
-it, since one mended meanwhile goes on being run by its old code. When the baseline carries an
-error, the comparison is made and the verdict is a refusal; when a side cannot be read, no verdict
-is printed and the exit code is 1.
+A candidate given as a description is analysed too, and all of its findings are reported at their
+own severities, and its renames are written, whatever errors the baseline carries: a broken baseline
+withholds nothing of the candidate's, and one that could not be read at all, which leaves nothing to
+compare, still lets the candidate's findings be reported. A file that is neither a dictionary nor a
+description - it states no `format`, no `project` and no `component`, a file holding only a `name`
+among them - is no delivery, and is refused on either side in those words rather than read as an
+empty dictionary: the finding is `schema`, and the side is one that could not be read. The verdict
+is that the candidate can replace the baseline exactly when no finding of the run is reported as an
+error - the candidate's own, the baseline's carried ones and the comparison's alike - and the exit
+code follows the verdict ([section 7](#7-tool-interface)). `ddd compare`, `ddd check --baseline` and
+the Compare tab of `ddd gui` give one pair one verdict, since they ask one function: the tab counts
+the open project's own errors in it as the commands do, under the strictest reading of the build
+records that grade it, and says how many the project has of its own. A finding of the comparison,
+whichever check it is of, is graded so too: each record grades it by its `-W` and `--strict`, as a
+command given these options does, and the strictest of their severities counts. A record's `-W`
+naming a check that only a plugin of the baseline registers is one of the project's own errors in
+the tab, `plugin-invalid`, since the analysis of the project alone knows no such check, as
+`ddd check` given no baseline knows none; a command comparing with that baseline accepts it. While
+`plugin-changed` stands as an error, as it does by default, the tab counts it as one of the open
+project's own errors, so its verdict is a refusal until the server is restarted or the plugin's file
+holds the bytes it was imported from again, where the commands, which import every plugin afresh,
+never file it. A plugin that a baseline given as a description names by its path is held to the
+same: the tab files `plugin-changed` among the errors the baseline carries, prefixed as they are and
+graded as a finding of the comparison is. Where the tab refuses a baseline, it gives beside the
+reason, as far as the baseline could be read, the path of each such plugin that changed since the
+server imported it, since one mended meanwhile goes on being run by its old code. When the baseline
+carries an error, the comparison is made and the verdict is a refusal; when a side cannot be read,
+no verdict is printed and the exit code is 1. `ddd compare` reports the errors of both sides at
+once. `ddd check --baseline` does not read the baseline of a project that did not load, or loaded
+with an error that stops it being analysed: that run has the project's errors to report, and the
+baseline's come once they are mended.
 
 In plain text the report closes with a verdict line naming the two files and saying whether the
 candidate can replace the baseline; it names them by file name, and by the paths as they were typed
@@ -2460,11 +2469,13 @@ compile:
   may be a binary compiled against the baseline's headers, and in a build where the new condition is
   false it looks for an object that is not there and does not link. DDD cannot weigh one condition
   against another, so it takes a replacement as the builds changing, and it names the readers, or
-  says they are not known. A check has one severity, so a project's `-W changed-condition` relaxes
-  only the warning below and does not reach this error; the same narrowing of an object nobody
-  reads, and a condition going away, stay `changed-condition`. The condition of an input of a
-  component read alone is the reader's own and not the object's where the candidate is read alone
-  too and does not produce the object, and is then never this check (above).
+  says they are not known. One written with other spaces between its parts is the same condition,
+  and no change ([section 3.3.1.4](#3314-description-and-condition)). A check has one severity, so a
+  project's `-W changed-condition` relaxes only the warning below and does not reach this error; the
+  same narrowing of an object nobody reads, and a condition going away, stay `changed-condition`.
+  The condition of an input of a component read alone is the reader's own and not the object's where
+  the candidate is read alone too and does not produce the object, and is then never this check
+  (above).
 - `reused-name`: a name of the baseline now names a different object. Three things prove it,
   and a rename proves it from either end. Two ids stated under one name that differ prove it
   outright. So does the baseline's object under that name having already been paired, by `id`,
@@ -2753,28 +2764,29 @@ interface: the variable's kind, its locality, its `type`, its array shape and it
 changes how a reader may reach the value and nothing the limits bound, so limits that changed
 beside it are reported.
 
-A dictionary of an older format is read with the defaults of that format: a baseline at
-format 3 or older states no `dimensions`, so shapes compare by value alone, those of a
-structure's members included; one at format 4 or older records no raster, so each of its objects
-reads as placed in none, and one the candidate places in a raster is `changed-storage`; one at
-format 5 or older records no `id`, so its objects pair by name and no rename is read against it; one
-at format 6 or older records no `plugins`, so `missing-plugin` cannot fire for it; and one at format
-8 or older records no `point_counts`, so its curves, maps and axes read as `none`, the layout it
-described, and each of them the candidate resolves to `leading` is `changed-interface`. What the
-later formats added beside that needs no default, an older dictionary holding none of it and reading
-back unchanged: one at format 7 or older holds no `string` conversion, no `init` written as text and
-no constant that is not a whole number of at least 1, one at format 9 or older no leaf whose
-`display_identifier` is a path, and one at format 10 or older no `table` conversion. One at format
-10 or older records an object under an enum with the enumerators of the object's own declaration,
-which are another list than the enum's one ([section 3.4](#34-conversions)) where declarations of
-the enum disagreed. Its `enums` hold the list the types header of that delivery declared, and a
-reader was built with that header, so each object of such a dictionary **shall** be compared by the
-entry its enum has there; an enum without one, which that header did not declare either, is compared
-as each object records it. The limits such a dictionary records are what that delivery's A2L
-offered, and stay as they are. The `COMPU_VTAB` of that A2L held the list of whichever object was
-written first, which the dictionary does not record, so a table that differs is no finding.
-Adopting a scalar type is not a change of interface, because the dictionary records the datatype a
-type resolves to ([section 5.3](#53-data-dictionary)).
+A dictionary of an older format is read with the defaults of that format: a baseline at format 3 or
+older states no `dimensions`, so shapes compare by value alone, and one that holds a structure,
+whose members it spelled another way, is refused, no release having written a format before 4; one
+at format 4 or older records no raster, so each of its objects reads as placed in none, and one the
+candidate places in a raster is `changed-storage`; one at format 5 or older records no `id`, so its
+objects pair by name and no rename is read against it; one at format 6 or older records no
+`plugins`, so `missing-plugin` cannot fire for it; and one at format 8 or older records no
+`point_counts`, so its curves, maps and axes read as `none`, the layout it described, and each of
+them the candidate resolves to `leading` is `changed-interface`. What the later formats added beside
+that needs no default, an older dictionary holding none of it and reading back unchanged: one at
+format 7 or older holds no `string` conversion, no `init` written as text and no constant that is
+not a whole number of at least 1, one at format 9 or older no leaf whose `display_identifier` is a
+path, and one at format 10 or older no `table` conversion. One at format 10 or older records an
+object under an enum with the enumerators of the object's own declaration, which are another list
+than the enum's one ([section 3.4](#34-conversions)) where declarations of the enum disagreed. Its
+`enums` hold the list the types header of that delivery declared, and a reader was built with that
+header, so each object of such a dictionary **shall** be compared by the entry its enum has there;
+an enum without one, which that header did not declare either, is compared as each object records
+it. The limits such a dictionary records are what that delivery's A2L offered, and stay as they are.
+The `COMPU_VTAB` of that A2L held the list of whichever object was written first, which the
+dictionary does not record, so a table that differs is no finding. Adopting a scalar type is not a
+change of interface, because the dictionary records the datatype a type resolves to
+([section 5.3](#53-data-dictionary)).
 
 ## 5 Generated artefacts
 
@@ -4100,11 +4112,13 @@ refusing the collision; and quick fixes that reconcile one key across the declar
 object, in either direction, including removing a key the others do not have - a declaration
 naming a declared type having every key the type fixes, as the checks read it - which change
 descriptions and never the code of the components that read the variable, and none of which is
-offered where writing it would leave a file the loader refuses; on a `missing-id`, a fix
-that gives the declaration an identity, writing what `ddd id --assign` would write and offered
-only where that finding is reported; and, on an `unknown-unit`, a fix that adds the spelling to the
-vocabulary, and one for each close spelling that renames the unit to it, which is the rename `F2`
-makes from the unit.
+offered where writing it would leave a file the loader refuses, or where the declaration that the
+others are held to, the producer's or the first one read where nothing produces the object, and for
+the limits the one that the object has them from, could not take it, so that the finding would stay;
+on a `missing-id`, a fix that gives the declaration an identity, writing what `ddd id --assign`
+would write and offered only where that finding is reported; and, on an `unknown-unit`, a fix that
+adds the spelling to the vocabulary, and one for each close spelling that renames the unit to it,
+which is the rename `F2` makes from the unit.
 
 A rename is also refused, naming the file, and a quick fix is not offered, in two states where
 the project the edit would be computed from is not the project on disk: while an open document
@@ -4543,17 +4557,18 @@ ABI is not checked, and `elf-layout-unchecked` says so once. Two structures of o
 differ in a member's offset or in size are `elf-type-conflict`, as two that differ in their
 members are.
 
-The exit code is `0` when every argument was described, and `1` when one was not; nothing is
-written then unless `--force`, which writes what was described. An image that cannot be read,
-is not ELF, carries no DWARF or is not linked, a debug-only companion (`objcopy --only-keep-debug`:
-the DWARF, with no allocated section of code or data holding contents, so that no initial value
-can be read; an image whose code alone has none is read), an image whose DWARF holds type units
-(`-fdebug-types-section`), comes from gcc's link-time optimisation (`-flto`; clang's is read) or
-is compressed with zstd rather than zlib, a malformed `SYMBOL` and an `-o` naming the image - both
-refused before the image is read - and a pyelftools missing or older than 0.32 are usage errors,
-`2`. The refusals of the debug-only companion, of a malformed `SYMBOL` and of the `-o` are this
-tool's own; every other is the reader's, which `--image` of `ddd generate` makes in the same words
-([section 6](#6-address-information)).
+The exit code is `0` when every argument was described, and `1` when one was not; nothing is written
+then unless `--force`, which writes what was described. An image that cannot be read, is not ELF,
+carries no DWARF or is not linked, a debug-only companion (`objcopy --only-keep-debug`: the DWARF,
+with no allocated section of code or data holding contents, so that no initial value can be read; an
+image whose code alone has none is read), an image whose DWARF holds type units
+(`-fdebug-types-section`), comes from gcc's link-time optimisation (`-flto`; clang's is read), is
+compressed with zstd rather than zlib, or is compressed in GNU's old form (`.zdebug_info`) but for a
+section the reader needs, which that form leaves as it was where it would not get smaller, a
+malformed `SYMBOL` and an `-o` naming the image - both refused before the image is read - and a
+pyelftools missing or older than 0.32 are usage errors, `2`. The refusals of the debug-only
+companion, of a malformed `SYMBOL` and of the `-o` are this tool's own; every other is the reader's,
+which `--image` of `ddd generate` makes in the same words ([section 6](#6-address-information)).
 
 ### 7.4 Browser interface
 

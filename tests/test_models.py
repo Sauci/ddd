@@ -1904,6 +1904,7 @@ def preprocessor_says(
     words = "#include <iso646.h>\n" if iso646 else "#define and(x) x\n#define or(...) 0\n"
     unit.write_text(
         f"{PREPROCESSOR_PRELUDE}{words}#define ID(x) x\n#define N\\u00e9 5\n"
+        "#define HAS(x) __has_include(x)\n#define HAS_IN(x) __has_include(<x>)\n"
         + "".join(
             f"#define {constant} 3\n#if {condition}\nyes\n#elif !({condition})\nno\n#else\n"
             f"refused\n#endif\n#undef {constant}\n"
@@ -2197,6 +2198,48 @@ class TestAConditionAPreprocessorRefuses:
         assert refused == {}
 
 
+ONE_BUT_FOR_ITS_SPACES = [
+    pytest.param("N > 2", "N>2", id="around-an-operator"),
+    pytest.param("N > 2 && defined(N)", "N\t>\v2  &&\fdefined ( N )", id="of-any-kind"),
+    pytest.param("N - -1 > 2", "N- -1>2", id="but-one-that-parts-two-operators"),
+    pytest.param("TRUE + 0xE0 - N && 2 < N", "TRUE+0xE0-N&&2<N", id="beside-a-sign"),
+    pytest.param("ID(N > 2)", "ID ( N>2 )", id="in-arguments"),
+    pytest.param("'N' == 78 || N", "'N'==78||N", id="beside-a-character"),
+    pytest.param("__has_include(<N.h>)", "__has_include ( <N.h> )", id="beside-a-header"),
+    pytest.param(
+        "N and (__has_include(<N.h>))",
+        "N and(__has_include( <N.h> ))",
+        id="beside-one-after-iso646",
+    ),
+    pytest.param(
+        "defined(__has_include) && N", "defined(__has_include)&&N", id="beside-what-asks-for-one"
+    ),
+    pytest.param("N > 2 and not(N > 3)", "N>2 and not (N>3)", id="iso646"),
+    pytest.param("N ??!??! 0", "N??!??!0", id="trigraphs"),
+    pytest.param("'??/'' == 39", "'??/''==39", id="beside-a-trigraph-s-character"),
+    pytest.param("'??/' == 4144943", "'??/'==4144943", id="beside-one-that-c11-does-not-close"),
+    pytest.param("N\\u00e9 == 5", "N\\u00e9==5", id="beside-a-universal-character-name"),
+]
+"""Two spellings of one condition each: a preprocessor reads the same in both."""
+
+TWO_CONDITIONS = [
+    pytest.param("N > 2", "N > 3", id="number"),
+    pytest.param("defined N", "definedN", id="a-space-that-ends-a-word"),
+    pytest.param("0xE + N > 2", "0xE+N > 2", id="a-space-that-ends-a-number"),
+    pytest.param("'  ' == 8224", "' ' == 8224", id="in-a-character"),
+    pytest.param("__has_include(<a b.h>)", "__has_include(<a  b.h>)", id="in-a-header"),
+    pytest.param("N and (__has_include(<a b.h>))", "N and (__has_include(<a  b.h>))", id="iso646"),
+    pytest.param(
+        "ID(__has_include(<a b.h>))", "ID(__has_include(<a b .h>))", id="in-a-header-of-a-macro"
+    ),
+    pytest.param("HAS(<a b.h>)", "HAS(<a b .h>)", id="in-a-header-that-a-macro-asks-for"),
+    pytest.param("HAS_IN(a b.h)", "HAS_IN(a b .h)", id="in-one-it-writes-the-brackets-of"),
+    pytest.param("ID(N > 2)", "ID(N\N{NO-BREAK SPACE}> 2)", id="copied-into-arguments"),
+    pytest.param("'??/' ' == 10016", "'??/'  ' == 10016", id="in-a-trigraph-s-character"),
+]
+"""Two conditions each, of which a preprocessor says otherwise in some build."""
+
+
 class TestTheNamesAConditionHolds:
     """What a rename of a constant rewrites in a condition, and what counts as its use of one: the
     names a preprocessor looks up as macros', read by the reading that takes the condition."""
@@ -2297,6 +2340,101 @@ class TestTheNamesAConditionHolds:
         kept = component_module.macro_names.cache_info().maxsize
         assert kept is not None
         assert kept >= 35_000, "asked for in turn, each would push out one that is asked for later"
+
+
+class TestOneConditionButForItsSpaces:
+    """Two conditions are one where a preprocessor reads the same parts in both, whichever way a
+    build reads them: ``CFG_A>1`` and ``CFG_A > 1`` guard the same builds, and a delivery was
+    stopped for the two blanks."""
+
+    @staticmethod
+    def one(first: str | None, second: str | None) -> bool:
+        """What is said of the two, which is said of them the other way round as well."""
+        said = component_module.same_condition(first, second)
+        assert component_module.same_condition(second, first) is said
+        return said
+
+    @pytest.mark.parametrize(("first", "second"), ONE_BUT_FOR_ITS_SPACES)
+    def test_the_spaces_between_two_parts_do_not_count(self, first: str, second: str) -> None:
+        assert self.one(first, second)
+
+    @pytest.mark.parametrize(("first", "second"), TWO_CONDITIONS)
+    def test_what_a_preprocessor_reads_otherwise_does(self, first: str, second: str) -> None:
+        assert not self.one(first, second)
+
+    def test_a_preprocessor_says_the_same_of_one_and_not_of_two(self, tmp_path: Path) -> None:
+        """Both tables held to gcc, in every build that the suite's gcc can make."""
+        for name in ("N.h", "a b.h"):
+            (tmp_path / name).touch()
+        pairs = [[*case.values] for case in (*ONE_BUT_FOR_ITS_SPACES, *TWO_CONDITIONS)]
+        asked = [(str(condition), "N") for pair in pairs for condition in pair]
+        said = [
+            preprocessor_says(tmp_path, asked, dialect, iso646=iso646)
+            for dialect in ("c11", "gnu11")
+            for iso646 in (False, True)
+        ]
+        answers = list(zip(*said, strict=True))
+        ones, twos = (
+            answers[: 2 * len(ONE_BUT_FOR_ITS_SPACES)],
+            answers[2 * len(ONE_BUT_FOR_ITS_SPACES) :],
+        )
+        assert ones[::2] == ones[1::2]
+        assert all("yes" in answer for answer in ones)
+        assert all(first != second for first, second in zip(twos[::2], twos[1::2], strict=True))
+
+    @pytest.mark.parametrize(
+        ("first", "second"),
+        [
+            pytest.param("A && B", "B && A", id="turned-round"),
+            pytest.param("A", "(A)", id="in-parentheses"),
+            pytest.param("A", "A\N{ZERO WIDTH SPACE}", id="a-name-with-what-nobody-sees"),
+            pytest.param("F(1'a 2'b)", "F(1'a  2'b)", id="a-character-to-c11"),
+            pytest.param("F(1 'a' b)", "F(1'a' b)", id="two-numbers-to-c23"),
+            pytest.param("0x1e - N", "0x1e-N", id="a-number-to-c"),
+            pytest.param("F(<a/b>)", "F(<a / b>)", id="a-header-of-a-macro"),
+            pytest.param("F(N, <a/b>)", "F(N, <a / b>)", id="its-second-argument"),
+            pytest.param("N\N{LATIN SMALL LETTER E WITH ACUTE}", "N\\u00e9", id="by-its-number"),
+        ],
+    )
+    def test_nothing_but_a_space_is_weighed(self, first: str, second: str) -> None:
+        """That two conditions of other parts hold in the same builds would take a preprocessor to
+        say; and a space counts where only some build reads past it. A character of a name and the
+        number it has are one to a preprocessor, but not in the name of a header."""
+        assert not self.one(first, second)
+
+    def test_two_of_one_text_are_one_without_a_reading(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """As nearly all are that are compared: those of 35,000 declarations took a second."""
+        monkeypatch.delattr(component_module, "compared_as")
+        assert self.one("A > 1", "A > 1")
+
+    def test_no_condition_is_one_with_none_alone(self) -> None:
+        assert self.one(None, None)
+        assert not self.one(None, "A")
+        assert not self.one(None, "")
+
+    @pytest.mark.parametrize(
+        "space", ["\N{NO-BREAK SPACE}", "\N{IDEOGRAPHIC SPACE}"], ids=["no-break", "ideographic"]
+    )
+    def test_a_space_of_a_document_is_one(self, space: str) -> None:
+        """A dictionary that an earlier version wrote may hold one, as clang takes it for a space
+        and a description could state it: mended since, the condition is the one it was. In the
+        arguments of a macro a description may state it still, and gcc stops there unless the
+        macro throws them away."""
+        assert self.one(f"N{space}> 2", "N > 2")
+        assert self.one(f"N{space}>{space}2 and not{space}(N{space}> 3)", "N > 2 and not (N > 3)")
+        assert not self.one(f"ID(N{space}> 2)", "ID(N > 2)")
+        assert not self.one(f"N{space}> 2", "N > 3")
+        assert not self.one(f"ID('{space}')", "ID(' ')")
+
+    @pytest.mark.parametrize("broken", ["A > 'x", "A\N{GREATER-THAN OR EQUAL TO}1", "'"])
+    def test_one_that_no_build_reads_to_its_end_is_one_with_itself_alone(self, broken: str) -> None:
+        """Only a dictionary that an earlier version wrote, or another tool, holds one. Nothing
+        says what stands past the part that no preprocessor reads."""
+        assert self.one(broken, broken)
+        assert not self.one(broken, f"{broken} ")
+        assert not self.one(f"{broken} && B", f"{broken} && C")
 
 
 class TestObjectIdentity:

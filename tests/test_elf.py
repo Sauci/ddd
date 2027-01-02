@@ -7,6 +7,7 @@ import itertools
 import json
 import re
 import struct
+import zlib
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -2514,6 +2515,34 @@ def relocated(tmp_path: Path, row: str, name: str, address: int) -> Path:
     return damaged(tmp_path, row, f"{name}.elf", change)
 
 
+def in_the_old_form(tmp_path: Path, row: str, *left: str) -> Path:
+    """A copy of a row, one little endian and of 64 bits, whose debug sections but those ``left``
+    are compressed as GNU's tools did it before ELF had a flag for it: each is named ``.zdebug``
+    and not ``.debug``, and holds the word ``ZLIB`` and its size before what zlib made of it. What
+    it holds now is written past the end of the file, and so are the names."""
+
+    def change(data: bytearray, elf: ELFFile) -> None:
+        names = bytearray(elf.get_section(elf.header["e_shstrndx"]).data())
+
+        def restate(index: int, contents: bytes, name: bytes | None = None) -> None:
+            header = elf.header["e_shoff"] + index * elf.header["e_shentsize"]
+            if name is not None:
+                data[header : header + 4] = len(names).to_bytes(4, "little")
+                names.extend(name + b"\0")
+            data[header + 24 : header + 32] = len(data).to_bytes(8, "little")
+            data[header + 32 : header + 40] = len(contents).to_bytes(8, "little")
+            data.extend(contents)
+
+        for index, section in enumerate(elf.iter_sections()):
+            if section.name.startswith(".debug_") and section.name not in left:
+                held = section.data()
+                packed = b"ZLIB" + len(held).to_bytes(8, "big") + zlib.compress(held)
+                restate(index, packed, f".z{section.name[1:]}".encode())
+        restate(elf.header["e_shstrndx"], bytes(names))
+
+    return damaged(tmp_path, row, f"{row}-old.elf", change)
+
+
 def refusal(path: Path) -> str:
     with pytest.raises(ElfReadError) as refused:
         open_image(path)
@@ -2581,6 +2610,56 @@ class TestDamagedImages:
             f"'{path.as_posix()}' is not an ELF image this tool can read: its debug information "
             f"is compressed with zstd, which this tool does not read; build it with -gz=zlib"
         )
+
+    @pytest.mark.parametrize(
+        ("row", "left"),
+        [
+            ("x86_64", []),
+            ("x86_64", [".debug_aranges"]),
+            ("gc-sections", [".debug_aranges", ".debug_rnglists"]),
+            ("clang-thin", [".debug_frame"]),
+        ],
+    )
+    def test_debug_information_compressed_in_the_old_form_is_read(
+        self, tmp_path: Path, row: str, left: list[str]
+    ) -> None:
+        """What a linker makes of a program of some size under
+        ``--compress-debug-sections=zlib-gnu``. It leaves a section that does not get smaller as it
+        is, and one that nothing read points into stops nothing."""
+        path = in_the_old_form(tmp_path, row, *left)
+        assert open_image(path).variables == open_image(FIXTURES / f"{row}.elf").variables
+
+    @pytest.mark.parametrize(
+        "left",
+        [
+            ".debug_abbrev",
+            ".debug_addr",
+            ".debug_info",
+            ".debug_line",
+            ".debug_line_str",
+            ".debug_loclists",
+            ".debug_rnglists",
+            ".debug_str",
+            ".debug_str_offsets",
+        ],
+    )
+    def test_debug_information_compressed_in_part_names_the_tool_that_undoes_it(
+        self, tmp_path: Path, left: str
+    ) -> None:
+        """As a small program's is: pyelftools looks for every section under the name of the old
+        form, or for none, and one that it did not find was an exception that says nothing of it."""
+        path = in_the_old_form(tmp_path, "clang-thin", left)
+        with pytest.raises(ElfReadError) as refused:
+            _ = [(variable.type, variable.declared_at) for variable in open_image(path).variables]
+        assert str(refused.value) == (
+            f"'{path.as_posix()}' is not an ELF image this tool can read: its debug information "
+            f"is compressed in part, in the old form of .zdebug_info, which this tool does not "
+            f"read; undo it with objcopy --decompress-debug-sections"
+        )
+
+    def test_type_units_compressed_in_the_old_form_are_type_units(self, tmp_path: Path) -> None:
+        path = in_the_old_form(tmp_path, "type-units-dwarf4")
+        assert "its DWARF holds type units, which -fdebug-types-section writes" in refusal(path)
 
     def test_a_section_that_is_not_compressed_is_never_read_as_compressed(
         self, tmp_path: Path

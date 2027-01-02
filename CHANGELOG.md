@@ -1409,8 +1409,10 @@ A build of DDD from its sources, and a release of it:
   address, as a header's `static const` each folded, was `elf-symbol-ambiguous`, and the unit prefix
   it offered only earned a refusal for want of storage.  It is now reported once as
   `elf-no-storage`, naming the units: a script that matches the old identifier for such a name has
-  to match the new one.  The build page also says that `--image` refuses an image gcc linked with
-  `-flto`, and five pages that spoke of the address map alone now name `--image`.
+  to match the new one.  Of several units that do give a name storage, `elf-symbol-ambiguous` offers
+  the prefix of one whose symbol the image still has, and `lib/gain.c` rather than `gain.c`, which
+  takes both.  The build page also says that `--image` refuses an image gcc linked with `-flto`, and
+  five pages that spoke of the address map alone now name `--image`.
 
 * **`ddd tool from-elf` writes no conversion it cannot know.**  Every scalar and every structure
   member carried the identity conversion, which says that raw is physical, a claim an image says
@@ -1446,10 +1448,13 @@ A build of DDD from its sources, and a release of it:
   file, exit 2.  An image built with `-gsplit-dwarf` places nothing and said its units had no `-g`;
   it now says the debug information is in `.dwo` files the reader does not read, and a `-g1` image
   says the variable has no type, and is still placed.  `ddd tool from-elf` now says the same of
-  both, where it gave a split image that advice too and called a `-g1` variable `void`.  Migrating
-  costs a script that matched the words such a map ended in, or took the traceback's exit 1 for
-  findings, the new words and exit 2; and a build that counts the findings of a run with `--image`
-  meets one more, which `-W image-load-relative=ignore` silences.
+  both, where it gave a split image that advice too and called a `-g1` variable `void`.  Debug
+  information compressed in GNU's old form, `.zdebug_info`, with a section left as it was, as the
+  linker leaves one in a small program, was refused in python's own words; the refusal now names
+  the command that undoes it, `objcopy --decompress-debug-sections`.  Migrating costs a script that
+  matched the words such a map ended in, or took the traceback's exit 1 for findings, the new words
+  and exit 2; and a build that counts the findings of a run with `--image` meets one more, which
+  `-W image-load-relative=ignore` silences.
 
 * **`ddd generate a2l --image` warns where the image holds a variable otherwise than its description
   says.**  The linked image is the only place a run sees the C that was compiled, and the addresses
@@ -1461,10 +1466,11 @@ A build of DDD from its sources, and a release of it:
   image holds, and a member once for all the elements of an array.  A consumer's declaration
   of the variable is held to the qualifiers too, where the compiler records it, which gcc
   does for a variable a unit uses and clang does not, so a header that drops `volatile`, or
-  adds it or `const`, is named.  A one-byte unsigned integer agrees with a `boolean`.  Migrating
-  costs a fix or a silence: a `STRICT` build whose image disagrees with its description stops and
-  writes no a2l, and `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through; a run that
-  is not stopped writes the a2l from the description.
+  adds it or `const`, is named.  A one-byte unsigned integer agrees with a `boolean`, and a
+  `char16_t` of a C++ unit with the unsigned integer that it is in C.  Migrating costs a fix or a
+  silence: a `STRICT` build whose image disagrees with its description stops and writes no a2l, and
+  `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through; a run that is not stopped
+  writes the a2l from the description.
 
 * **`--const-inputs` and `CONST_INPUTS` are gone, and a header that adds `const` is named.**  The
   option wrote an input's declaration `const` while the input's definition, in the producer, is not.
@@ -1818,6 +1824,15 @@ A build of DDD from its sources, and a release of it:
   no longer reaches a read object, and has to name `-W renamed-read-object=...` or
   `-W narrowed-condition=...` for that delivery.  The `--renames` file lists a rename whichever of
   the two reports it.
+
+* **Two conditions that differ in their spaces alone are one condition.**  Conditions were compared
+  as text, so a delivery that wrote `CFG_A > 1` where its baseline had `CFG_A>1` was refused as one
+  that narrows an object a component reads, and two components that spaced one condition differently
+  were told that they disagree.  A space now counts only where it keeps two parts from being one, as
+  in `defined CFG_A`, or stands within a character constant or a header's name; and every space of
+  a condition does where a macro in it is given a header's name, as in `HAS(<a.h>)`, or a sign
+  follows a number that ends in `E`, as in `0x1E - 1`, where one may change what C reads.  `A && B`
+  and `B && A` are still two conditions.  Nothing to migrate.
 
 * **The limits of a measurement a component reads are graded by what its readers meet.**  A reader
   may hold a lookup or a clamp sized for the range the producer stated, so widening that range was
@@ -2928,9 +2943,11 @@ A build of DDD from its sources, and a release of it:
   copied with the quotes a system puts round it, double or single, is read as the path.  A baseline
   the page refuses is refused as `is unreadable`, and no more, where the system's own words, which
   differ from one system to another, were added, and as outside the directory `ddd gui` was started
-  in, naming it, where the sentence said the session root.  Under the verdict the page says how many
-  errors the project has of its own, and that the Findings tab lists them.  Migrating costs a script
-  that matched the refusal's old sentences the new.
+  in, naming it, where the sentence said the session root.  One that could not be read is refused
+  with the place of its first error and how many more there are, where the sentence gave the error
+  alone, which seldom says what it is of.  Under the verdict the page says how many errors the
+  project has of its own, and that the Findings tab lists them.  Migrating costs a script that
+  matched the refusal's old sentences the new.
 
 * **The page keeps the reader's place and what they typed, and tells two files of one name apart.**
   The Findings tab keeps its place above the tabs, the filter's text, the scroll and the finding
@@ -3832,16 +3849,17 @@ A build of DDD from its sources, and a release of it:
   loader accepts - an enumeration on a float32, a string beside a unit, limits that are not
   finite, a shape past the caps.  The project then counted as not loaded and every further
   fix was refused until the file was mended by hand.  A fix is now offered in the editor only
-  for the declarations it leaves loadable, and on the page only where it leaves every one of
-  them loadable, and a value the variable's panel would write that leaves one unable to load is
-  planned all the same, as the reader may mean it, with a sentence saying which declaration of
-  which file would not load and why, which the panel draws above Apply - all but a value that
-  would leave a declaration's storage named twice or a datatype without its conversion, or one
-  its kind does not take or cannot go without, which the panel refuses as it did.  A value that
-  is not json, an open buffer in the editor with a key typed twice, is answered with the loader's
-  own sentence rather than ending the language server.  What needs more of the project - a
-  constant a dimension names, a structure's leaves, a map's axes - is still a finding of the next
-  analysis.  No file format changes.
+  for the declarations it leaves loadable, and not at all where one it would leave out is the one
+  the others are held to, since the finding would stay; and on the page only where it leaves every
+  one of them loadable, and a value the variable's panel would write that leaves one unable to load
+  is planned all the same, as the reader may mean it, with a sentence saying which declaration of
+  which file would not load and why, which the panel draws above Apply - all but a value that would
+  leave a declaration's storage named twice or a datatype without its conversion, or one its kind
+  does not take or cannot go without, which the panel refuses as it did.  A value that is not json,
+  an open buffer in the editor with a key typed twice, is answered with the loader's own sentence
+  rather than ending the language server.  What needs more of the project - a constant a dimension
+  names, a structure's leaves, a map's axes - is still a finding of the next analysis.  No file
+  format changes.
 
 * **A name another component keeps local is no longer offered to read.**  The add panel offered
   a component every name of the project, including a local of another component, and reading
@@ -4099,14 +4117,15 @@ A build of DDD from its sources, and a release of it:
   includes in the same edit; a first units file lists every unit the project states, so that one
   click cannot fail a passing project with `unknown-unit`, and is created empty where a file of the
   tree has opted the project in already.  Add a file appends a path, written from the description's
-  directory, to the includes, and previews the errors it brings rather than refusing for them; it
-  refuses, in the server's own words, a path outside what `ddd gui` serves, one naming no file, the
-  project's own description, a python file, a file the project has already, and on Windows a file on
-  another drive.  Remove takes every entry of the selected row's key out of the includes, the files
-  staying on disk, and is refused where the analysis counts an error more at some place than the
-  project has there now.  Each is previewed, written to every file or none, and undone like every
-  other change.  The tab is not part of the public interface, and the includes it writes are the
-  ones a person would write by hand.  No file format changes; nothing to migrate.
+  directory, to the includes, and previews the errors it brings, one that keeps the file from
+  loading with its place in it, rather than refusing for them; it refuses, in the server's own
+  words, a path outside what `ddd gui` serves, one naming no file, the project's own description, a
+  python file, a file the project has already, and on Windows a file on another drive.  Remove takes
+  every entry of the selected row's key out of the includes, the files staying on disk, and is
+  refused where the analysis counts an error more at some place than the project has there now.
+  Each is previewed, written to every file or none, and undone like every other change.  The tab is
+  not part of the public interface, and the includes it writes are the ones a person would write by
+  hand.  No file format changes; nothing to migrate.
 
 * **A types, units, constants, sections or rasters file may declare nothing, and `empty-vocabulary`
   says so.**  The list of each of the five files had to hold an entry, so a file emptied of its last

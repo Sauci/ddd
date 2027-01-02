@@ -1557,8 +1557,13 @@ def _leave_out(
     ``address-missing`` is about: the writer's own selection under them, so that what only an
     axis among them pulled in, such as an ``export: false`` measurement, is not among them.
     """
-    for condition in dict.fromkeys(entry.condition for entry in absent):
-        objects = [entry for entry in absent if entry.condition == condition]
+    from ddd.models.component import compared_as
+
+    guarded: dict[tuple[str, ...], list[ConditionalObject]] = {}
+    for entry in absent:
+        guarded.setdefault(compared_as(entry.condition), []).append(entry)
+    for objects in guarded.values():
+        condition = objects[0].condition
         names = [entry.name for entry in objects]
         plural = len(names) != 1
         reasons_given = dict.fromkeys(

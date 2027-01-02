@@ -45,7 +45,7 @@ from ddd.declaration_plans import (
     remove_declaration,
     scopes_for,
 )
-from ddd.diagnostics import CHECKS
+from ddd.diagnostics import CHECKS, Diagnostic
 from ddd.editing import (
     INVALID,
     STALE,
@@ -168,7 +168,7 @@ from ddd.gui.session import KINDS as DESCRIPTION_KINDS
 from ddd.ir import DataDictionary
 from ddd.loading import description_stem, fingerprint
 from ddd.lsp.edits import settle, type_conversions
-from ddd.lsp.navigation import Index
+from ddd.lsp.navigation import LOAD_CHECKS, Index
 from ddd.lsp.units import (
     ADOPTED,
     VocabularyProject,
@@ -1432,7 +1432,7 @@ class Api:
                     changes=_planned_changes(revision, derived, made),
                     unjudged=plan.unjudged,
                     brings=[
-                        {"file": path.as_posix(), "check": found.check, "message": found.message}
+                        {"file": path.as_posix(), "check": found.check, "message": _brought(found)}
                         for path, found in plan.brings
                     ],
                     kept_by=plan.kept_by,
@@ -2956,6 +2956,18 @@ def _changing(planned: Sequence[Planned]) -> tuple[Planned, ...]:
     changed. A file's bytes change where its lines do: the edit engine writes every line break as
     the file spells it, so an edit changing no line changes no byte."""
     return tuple(entry for entry in planned if entry.hunks)
+
+
+def _brought(found: Diagnostic) -> str:
+    """What the Files tab says of an error that an added file brings, beside its check and its file.
+
+    One that keeps a file from loading (:data:`~ddd.lsp.navigation.LOAD_CHECKS`) is about the text
+    at its place, and most do not say which: "Field required" was all that the tab had. So its place
+    goes before it (:attr:`~ddd.diagnostics.Location.inside`). Any other names the object that it is
+    about."""
+    at = found.location
+    place = at.inside if at is not None and found.check in LOAD_CHECKS else ""
+    return f"{place}: {found.message}" if place else found.message
 
 
 def _included(entry: IncludedEntry, findings: int) -> contract.IncludedEntryReply:

@@ -334,8 +334,17 @@ def _report_ambiguous(
     name: str, group: Sequence[Variable], image: Image, bag: DiagnosticBag
 ) -> None:
     units = ", ".join(f"'{variable.unit}'" for variable in group)
-    # A unit without storage would earn elf-no-storage, so the offered prefix is one that has some.
-    offered = next(variable for variable in group if variable.address is not None)
+    # A variable without storage, or that the symbol table does not hold, would earn
+    # elf-no-storage in its turn: another is offered before one the table does not hold. And the
+    # prefix gain.c takes the unit lib/gain.c as well, whose own takes it alone.
+    placed = [(variable, variable.address) for variable in group if variable.address is not None]
+    offered, _ = min(
+        placed,
+        key=lambda each: (
+            not image.keeps(name, each[1], external=each[0].external),
+            sum(_in_unit(other, each[0].unit) for other in group),
+        ),
+    )
     report(
         bag,
         "elf-symbol-ambiguous",

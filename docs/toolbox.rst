@@ -308,6 +308,10 @@ information is compressed with zstd rather than zlib (``-gz=zlib``), a debug-onl
 whose sections hold none of the program, or a damaged file - is a usage error,
 exit ``2``, and the message names the flag to build it with or without where one would do. So
 are a malformed argument and an ``-o`` naming the image, refused before the image is read.
+Debug information compressed in GNU's old form, in sections named ``.zdebug_info`` and the like, is
+read where the linker compressed every section the tool needs. It leaves one as it was that would
+not get smaller, as it does in a small program; the image is then refused, and the message names
+the command that undoes the compression, ``objcopy --decompress-debug-sections``.
 
 The findings
 ~~~~~~~~~~~~

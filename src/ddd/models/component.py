@@ -7,6 +7,7 @@ import unicodedata
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from functools import lru_cache
+from itertools import pairwise
 from typing import Annotated, Final, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -168,7 +169,9 @@ def _named(character: str) -> str:
     return f"'{character}' ({named})" if character.isprintable() else named
 
 
-def _tokens(text: str, *, iso646: bool, separators: bool) -> tuple[list[_Token], str | None]:
+def _tokens(
+    text: str, *, iso646: bool, separators: bool, copied: bool = False
+) -> tuple[list[_Token], str | None]:
     """The tokens of ``text``, up to a quote or a header name nothing closes, which no
     preprocessor reads past, or a character past ASCII that C has in no identifier there: the
     problem then, beside the tokens before it.
@@ -182,7 +185,9 @@ def _tokens(text: str, *, iso646: bool, separators: bool) -> tuple[list[_Token],
     ``__has_include`` and its kin, but not in a macro's arguments - any other identifier's
     parenthesis but ``defined``'s - which are read as the rest of the line is. With ``iso646``, a
     word ``<iso646.h>`` defines opens no macro's arguments, a build including the header reading
-    an operator there; with ``separators``, a number runs on through C23's digit separators.
+    an operator there; with ``separators``, a number runs on through C23's digit separators. With
+    ``copied``, a space past ASCII between two tokens, but not in a macro's arguments, is the space
+    it was in the document the condition was copied from, as clang reads it.
     """
     tokens: list[_Token] = []
     arguments = 0
@@ -206,7 +211,8 @@ def _tokens(text: str, *, iso646: bool, separators: bool) -> tuple[list[_Token],
         assert match.lastgroup is not None
         token = _Token(match.lastgroup, match.group())
         position = match.end()
-        if token.kind == "space":
+        between = copied and not arguments and unicodedata.category(token.spelling[0]) == "Zs"
+        if token.kind == "space" or between:
             continue
         if token.kind == "punctuator" and token.spelling in {"'", '"'}:
             literal = "a character constant" if token.spelling == "'" else "a string literal"
@@ -360,17 +366,9 @@ def _replaced(
     return "".join((*pieces, text[end:])), [*places, *written_at[end:]]
 
 
-def _readings(condition: str) -> Iterator[_Reading]:
-    """The eight ways a build may read ``condition``, in the order they are tried: as written, then
-    with its trigraphs replaced, which few conditions are asked for; without ``<iso646.h>``, then
-    with it; and with C23's digit separators, then without, which takes the text between two of
-    them for a character constant. A universal character name is the character it names in all.
-
-    One that holds a character past ASCII that C has in no identifier is read with the header and
-    with the digit separators only, since whoever writes ``not (CFG_A≥3)`` or ``1'000`` means the
-    operator and the number. Read another way, the character could stand in the arguments of a
-    macro named ``not``, or in a character constant that reaches from one number to the next: the
-    condition would load, and clang would compile it without a word."""
+def _texts(condition: str) -> Iterator[tuple[str, Sequence[int]]]:
+    """``condition`` as written, then with its trigraphs replaced, and where the characters of each
+    are written. A universal character name is the character it names in both."""
     text = condition
     written_at: Sequence[int] = range(len(condition) + 1)
     for trigraphs in (False, True):
@@ -378,9 +376,23 @@ def _readings(condition: str) -> Iterator[_Reading]:
             text, written_at = _replaced(
                 text, written_at, _TRIGRAPH, lambda match: _TRIGRAPHS[match[1]]
             )
-        read, read_at = _replaced(
+        yield _replaced(
             text, written_at, _UNIVERSAL_CHARACTER_NAME, lambda match: chr(int(match[0][2:], 16))
         )
+
+
+def _readings(condition: str) -> Iterator[_Reading]:
+    """The eight ways a build may read ``condition``, in the order they are tried: as written, then
+    with its trigraphs replaced (:func:`_texts`), which few conditions are asked for; without
+    ``<iso646.h>``, then with it; and with C23's digit separators, then without, which takes the
+    text between two of them for a character constant.
+
+    One that holds a character past ASCII that C has in no identifier is read with the header and
+    with the digit separators only, since whoever writes ``not (CFG_A≥3)`` or ``1'000`` means the
+    operator and the number. Read another way, the character could stand in the arguments of a
+    macro named ``not``, or in a character constant that reaches from one number to the next: the
+    condition would load, and clang would compile it without a word."""
+    for read, read_at in _texts(condition):
         if not read.isascii() and _STRAY.search(read):
             yield _Reading(read, read_at, iso646=True, separators=True)
             continue
@@ -454,6 +466,63 @@ def macro_names(condition: str) -> Mapping[str, Sequence[tuple[int, int]]]:
                 (margin + read.written_at[start], margin + read.written_at[end])
             )
     return names
+
+
+def _spaces_may_count(tokens: list[_Token]) -> bool:
+    """Whether a space between two of ``tokens`` may be more than that.
+
+    In the name of a header that a macro is given, as in ``HAS(<a b.h>)`` and ``HAS(a/b.h)``: it is
+    read as any other argument is, so no token holds it. Nothing else of a condition has a ``.``, or
+    a ``<`` at the start of an argument. And between ``0xE`` and a sign: C reads ``0xE+1`` as one
+    number, and a wrong one, where ``0xE + 1`` is a sum."""
+    return any(
+        after.spelling == "."
+        or (after.spelling == "<" and token.spelling in {"(", ","})
+        or (after.spelling in {"+", "-"} and token.kind == "number" and token.spelling[-1] in "Ee")
+        for token, after in pairwise(tokens)
+    )
+
+
+@lru_cache(maxsize=65536)
+def compared_as(condition: str) -> tuple[str, ...]:
+    """What ``condition`` is compared by, which it shares with one that differs from it in the
+    spaces between its parts alone, as ``CFG_A>1`` and ``CFG_A > 1`` do.
+
+    That is its text without a space, beside the tokens a preprocessor reads in it, with and without
+    trigraphs and C23's digit separators: a space in a character constant, in a string or in a
+    header's name is part of the token, one that parts two words or two signs makes two tokens of
+    one, and one beside a digit separator is in a character constant to C11. The words of
+    ``<iso646.h>`` are read as its operators alone, since a macro named like one has a header's name
+    in its arguments read in parts. That ``A && B`` holds in the builds that ``B && A`` does would
+    take a preprocessor to say, and is not said.
+
+    Where a space may mean what no token shows (:func:`_spaces_may_count`), it is the text itself: a
+    change told for nothing costs less than one that nobody is told of. So it is where no build
+    reads the condition to its end, which only a dictionary of an earlier version can hold. A space
+    past ASCII between two tokens, which such a dictionary may hold as well, is a space
+    (:func:`_tokens`).
+
+    Kept, as :func:`macro_names` is.
+    """
+    read = [
+        _tokens(text, iso646=True, separators=separators, copied=True)
+        for text, _ in _texts(condition)
+        for separators in (False, True)
+    ]
+    if all(problem is not None for _, problem in read) or any(
+        _spaces_may_count(tokens) for tokens, _ in read
+    ):
+        return (condition,)
+    spelled = ("\n".join(token.spelling for token in tokens) for tokens, _ in read)
+    return ("".join(condition.split()), *spelled)
+
+
+def same_condition(one: str | None, other: str | None) -> bool:
+    """Whether two conditions are one but for the spaces between their parts
+    (:func:`compared_as`), or both are none."""
+    if one is None or other is None or one == other:
+        return one == other
+    return compared_as(one) == compared_as(other)
 
 
 class Declaration(BaseModel):

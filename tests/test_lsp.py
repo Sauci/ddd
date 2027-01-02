@@ -10238,6 +10238,211 @@ def preferred(offered: list[dict[str, Any]]) -> list[str]:
     ]
 
 
+VOLT: Final = types(scalar_type("Volt_t", "uint16", unit="V"))
+"""The type that a declaration names to state V, and that no fix of a declaration changes."""
+
+
+UP_TO_5: Final = {"min": 0, "max": 5}
+UP_TO_12: Final = {"min": 0, "max": 12}
+
+
+class TestAFixThatLeavesTheDeclarationItIsMeasuredAgainst:
+    """A reader's answer is not sent out where the writer cannot take it. The reader is compared
+    with the writer, so the finding that the fix was offered for stayed, and the other readers,
+    which had agreed with the writer, were given one each."""
+
+    @pytest.mark.parametrize("first", ["pump", "logger"])
+    def test_a_unit_is_not_sent_past_a_writer_whose_type_states_it(
+        self, tmp_path: Path, first: str
+    ) -> None:
+        """Whichever of them the project lists first."""
+        files = {
+            "t.ddd.json": VOLT,
+            "pump.ddd.json": component("Pump", declare("output", "Supply", typename="Volt_t")),
+            "logger.ddd.json": component("Logger", declare("input", "Supply", "uint16", unit="V")),
+            "panel.ddd.json": component("Panel", declare("input", "Supply", "uint16", unit="mV")),
+        }
+        listed = dict(sorted(files.items(), key=lambda each: not each[0].startswith(first)))
+        offered = offered_at(tmp_path, "panel.ddd.json", listed, MISMATCH_REPORTED)
+        assert reconciled(offered) == ["Use the unit declared in pump"]
+        assert preferred(offered) == ["Use the unit declared in pump"]
+
+    def test_an_enumeration_is_not_sent_past_a_float_writer(self, tmp_path: Path) -> None:
+        """Which the loader would refuse beside it."""
+        files = {
+            **FLOAT_BESIDE_ENUM,
+            "s.ddd.json": component("S", declare("input", "V", "uint8")),
+        }
+        titles = reconciled(offered_at(tmp_path, "r.ddd.json", files, MISMATCH_REPORTED))
+        assert [title for title in titles if title.startswith("Apply this conversion")] == []
+
+    def test_where_nothing_writes_it_the_first_declaration_is_the_one(self, tmp_path: Path) -> None:
+        """As ``ddd check`` compares them then."""
+        files = {
+            "t.ddd.json": VOLT,
+            "a.ddd.json": component("A", declare("input", "Supply", typename="Volt_t")),
+            "b.ddd.json": component("B", declare("input", "Supply", "uint16", unit="V")),
+            "c.ddd.json": component("C", declare("input", "Supply", "uint16", unit="mV")),
+        }
+        titles = reconciled(offered_at(tmp_path, "c.ddd.json", files, MISMATCH_REPORTED))
+        assert [title for title in titles if title.startswith("Apply this unit")] == []
+
+    @pytest.mark.parametrize(
+        ("typed", "scope", "sent"),
+        [("Adapter", "output", False), ("Zone", "output", True), ("Zone", "local", False)],
+        ids=["first-by-name", "last-by-name", "local"],
+    )
+    def test_of_two_writers_it_is_the_one_the_object_is_built_from(
+        self, tmp_path: Path, typed: str, scope: str, sent: bool
+    ) -> None:
+        """The local one, or else the first by the name of its component, wherever the project
+        lists it: the other is named in a finding of its own."""
+        files = {
+            "t.ddd.json": VOLT,
+            "pump.ddd.json": component("Pump", declare("output", "Supply", "uint16", unit="V")),
+            "typed.ddd.json": component(typed, declare(scope, "Supply", typename="Volt_t")),
+            "panel.ddd.json": component("Panel", declare("input", "Supply", "uint16", unit="mV")),
+        }
+        titles = reconciled(offered_at(tmp_path, "panel.ddd.json", files, MISMATCH_REPORTED))
+        assert ("Apply this unit to 1 other declaration of 'Supply'" in titles) is sent
+
+    @pytest.mark.parametrize("writers", [["Pump"], ["Pump", "Spare"]], ids=["one", "two"])
+    def test_limits_are_sent_past_a_writer_that_leaves_them_to_the_others(
+        self, tmp_path: Path, writers: list[str]
+    ) -> None:
+        """A type that states none leaves them, as a declaration does. The others are compared with
+        the first read that states some, and that one takes them: a second writer, whose type
+        states them, is none the better for writing."""
+        typed = {"Pump": "Volt_t", "Spare": "Limited_t"}
+        files = {
+            "t.ddd.json": types(
+                scalar_type("Volt_t", unit="V"), scalar_type("Limited_t", unit="V", limits=UP_TO_5)
+            ),
+            "logger.ddd.json": component(
+                "Logger", declare("input", "Supply", "uint16", unit="V", limits=UP_TO_5)
+            ),
+            "panel.ddd.json": component(
+                "Panel", declare("input", "Supply", "uint16", unit="V", limits=UP_TO_12)
+            ),
+            **{
+                f"{name.lower()}.ddd.json": component(
+                    name, declare("output", "Supply", typename=typed[name])
+                )
+                for name in writers
+            },
+        }
+        titles = reconciled(offered_at(tmp_path, "panel.ddd.json", files, MISMATCH_REPORTED))
+        assert "Apply this limits to 1 other declaration of 'Supply'" in titles
+
+    @pytest.mark.parametrize(
+        ("typed", "listed"),
+        [
+            pytest.param("pump", ["logger", "pump", "alarm"], id="the-writer"),
+            pytest.param("alarm", ["pump", "alarm", "logger"], id="the-first-to-state-them"),
+        ],
+    )
+    def test_nor_are_they_past_the_one_whose_limits_the_object_has(
+        self, tmp_path: Path, typed: str, listed: list[str]
+    ) -> None:
+        """The writer's, wherever the project lists it, and where the writer leaves them the first
+        that states them, of which the writer has no part in the finding."""
+        plain: dict[str, Any] = {"datatype": "uint16", "unit": "V"}
+        stated = {
+            "pump": {"scope": "output", **plain},
+            "alarm": {"scope": "input", **plain, "limits": UP_TO_5},
+            "logger": {"scope": "input", **plain, "limits": UP_TO_5},
+        }
+        stated[typed] = {"scope": stated[typed]["scope"], "typename": "Volt_t"}
+        files = {
+            "t.ddd.json": types(scalar_type("Volt_t", unit="V", limits=UP_TO_5)),
+            **{
+                f"{name}.ddd.json": component(name.title(), declare(name="Supply", **stated[name]))
+                for name in listed
+            },
+            "panel.ddd.json": component(
+                "Panel", declare("input", "Supply", "uint16", unit="V", limits=UP_TO_12)
+            ),
+        }
+        titles = reconciled(offered_at(tmp_path, "panel.ddd.json", files, MISMATCH_REPORTED))
+        assert [title for title in titles if title.startswith("Apply this limits")] == []
+
+    def test_nor_is_the_writer_s_where_no_reader_can_take_it(self, tmp_path: Path) -> None:
+        """There is nothing to write then."""
+        files = {
+            "t.ddd.json": VOLT,
+            "pump.ddd.json": component("Pump", declare("output", "Supply", "uint16", unit="mV")),
+            "logger.ddd.json": component("Logger", declare("input", "Supply", typename="Volt_t")),
+        }
+        assert reconciled(offered_at(tmp_path, "pump.ddd.json", files, MISMATCH_REPORTED)) == []
+
+    def test_nor_where_the_one_reader_cannot_take_it_in_another_image(self, tmp_path: Path) -> None:
+        """Whose writer means it already: the type that the reader names is a string's there, which
+        has one dimension. The fix had nothing left to write."""
+        grid = declare("output", "Table", "uint8", dimensions=[2, 3])
+        imaged(
+            tmp_path,
+            {
+                "one": ["number.ddd.json", "pump.ddd.json", "logger.ddd.json"],
+                "two": ["text.ddd.json", "spare.ddd.json", "logger.ddd.json"],
+            },
+            {
+                "number.ddd.json": types(scalar_type("Cell_t", "uint8")),
+                "text.ddd.json": types(
+                    scalar_type("Cell_t", "uint8", conversion={"kind": "string"})
+                ),
+                "pump.ddd.json": component("Pump", grid),
+                "spare.ddd.json": component("Spare", grid),
+                "logger.ddd.json": component(
+                    "Logger", declare("input", "Table", typename="Cell_t", dimensions=[6])
+                ),
+            },
+        )
+        titles = reconciled(fixes_asked(tmp_path, tmp_path / "pump.ddd.json")[0])
+        assert [title for title in titles if title.startswith("Apply")] == []
+
+    def test_a_reader_that_cannot_take_it_does_not_withhold_it(self, tmp_path: Path) -> None:
+        """The one asked at is settled with its writer, and the other reader named in the finding
+        that is left."""
+        files = {
+            "t.ddd.json": VOLT,
+            "pump.ddd.json": component("Pump", declare("output", "Supply", "uint16", unit="V")),
+            "logger.ddd.json": component("Logger", declare("input", "Supply", typename="Volt_t")),
+            "panel.ddd.json": component("Panel", declare("input", "Supply", "uint16", unit="mV")),
+        }
+        offered = offered_at(tmp_path, "panel.ddd.json", files, MISMATCH_REPORTED)
+        assert "Apply this unit to 1 other declaration of 'Supply'" in reconciled(offered)
+
+    @pytest.mark.parametrize("other", ["a", "z"], ids=["found-first", "found-last"])
+    @pytest.mark.parametrize("shared", ["panel", "logger"])
+    def test_the_writer_of_another_image_withholds_it_as_well(
+        self, tmp_path: Path, shared: str, other: str
+    ) -> None:
+        """Of an image that holds the reader asked at, whose finding there would stay, and of one
+        that holds a file the fix would write, which would be given a finding there."""
+        imaged(
+            tmp_path,
+            {
+                "one": ["pump.ddd.json", "logger.ddd.json", "panel.ddd.json"],
+                other: ["t.ddd.json", "spare.ddd.json", f"{shared}.ddd.json"],
+            },
+            {
+                "t.ddd.json": VOLT,
+                "pump.ddd.json": component("Pump", declare("output", "Supply", "uint16", unit="V")),
+                "spare.ddd.json": component(
+                    "Spare", declare("output", "Supply", typename="Volt_t")
+                ),
+                "logger.ddd.json": component(
+                    "Logger", declare("input", "Supply", "uint16", unit="V")
+                ),
+                "panel.ddd.json": component(
+                    "Panel", declare("input", "Supply", "uint16", unit="mV")
+                ),
+            },
+        )
+        titles = reconciled(fixes_asked(tmp_path, tmp_path / "panel.ddd.json")[0])
+        assert [title for title in titles if title.startswith("Apply this unit")] == []
+
+
 class TestAFixThatWouldNotLoad:
     """A quick fix is offered only where every file it writes still loads.
 

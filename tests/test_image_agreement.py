@@ -43,6 +43,7 @@ from ddd.elf import (
     DW_ATE_COMPLEX_FLOAT,
     DW_ATE_FLOAT,
     DW_ATE_SIGNED,
+    DW_ATE_UTF,
     UNDEFINED_ENUM,
     UNSIZED,
     Array,
@@ -312,6 +313,21 @@ class TestAVariableTheImageHoldsOtherwise:
         assert judged(dictionary, image(stored("V", held)), "V")[0] == [says("V", *differences)]
 
     @pytest.mark.parametrize(
+        ("name", "size"), [("char8_t", 1), ("char16_t", 2), ("char32_t", 4)], ids=["8", "16", "32"]
+    )
+    def test_a_character_of_cplusplus_is_the_unsigned_integer_that_it_is_in_c(
+        self, tmp_path: Path, name: str, size: int
+    ) -> None:
+        """Each is a type of its own there, with an encoding of its own."""
+        held = image(stored("V", Base(name, DW_ATE_UTF, size)))
+        dictionary = described(declare("local", "V", f"uint{8 * size}"), tmp_path=tmp_path)
+        assert judged(dictionary, held, "V") == ([], [])
+        dictionary = described(declare("local", "V", f"sint{8 * size}"), tmp_path=tmp_path)
+        assert judged(dictionary, held, "V")[0] == [
+            says("V", differs("encoding", "a signed integer", "an unsigned integer"))
+        ]
+
+    @pytest.mark.parametrize(
         ("definition", "held", "stated", "holds"),
         [
             ({"kind": "parameter"}, U16, "const", "none"),
@@ -345,6 +361,30 @@ class TestAVariableTheImageHoldsOtherwise:
         dictionary = described(declare("local", "V", "uint16", **definition), tmp_path=tmp_path)
         said, _ = judged(dictionary, image(stored("V", held)), "V")
         assert said == [says("V", differs("qualifiers", stated, holds))]
+
+    @pytest.mark.parametrize(
+        ("held", "holds"),
+        [
+            (volatile(atomic(U16)), "volatile"),
+            (atomic(volatile(U16)), "volatile"),
+            (const(volatile(atomic(U16))), "const volatile"),
+            (atomic(const(volatile(U16))), "const volatile"),
+        ],
+        ids=["around", "within", "both-around", "both-within"],
+    )
+    def test_a_qualifier_on_either_side_of_atomic_is_the_variable_s(
+        self, tmp_path: Path, held: CType, holds: str
+    ) -> None:
+        """gcc writes that of a ``volatile _Atomic`` variable inside the ``_Atomic``, and clang
+        around it: the variable was said to lack what its description and its source both state,
+        and one that is ``volatile`` by its source alone was not told."""
+        what = differs("type", "uint16", "an _Atomic type, which is not a number")
+        for stated in ("none", "volatile"):
+            dictionary = described(
+                declare("local", "V", "uint16", volatile=stated == "volatile"), tmp_path=tmp_path
+            )
+            more = [differs("qualifiers", stated, holds)] if stated != holds else []
+            assert judged(dictionary, image(stored("V", held)), "V")[0] == [says("V", what, *more)]
 
     @pytest.mark.parametrize(
         ("definition", "held", "stated", "holds"),

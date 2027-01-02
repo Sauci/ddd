@@ -8433,11 +8433,14 @@ class TestGenerateFromAnImage:
     def test_the_objects_left_out_are_said_once_per_condition_in_the_plural_for_several(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """The condition is named as the first of them spells it: another that differs from it in
+        its spaces alone is the same one."""
+
         def several(described: dict[str, Any]) -> None:
             for name, ident, condition in (
                 ("Ghost", "gbcdefghjkmn", "defined(FEATURE_X)"),
                 ("Wraith", "wbcdefghjkmn", "defined(FEATURE_Y)"),
-                ("Shade", "sbcdefghjkmn", "defined(FEATURE_X)"),
+                ("Shade", "sbcdefghjkmn", "defined( FEATURE_X )"),
             ):
                 with_a_ghost(described)
                 entry = described["component"]["interface"][-1]

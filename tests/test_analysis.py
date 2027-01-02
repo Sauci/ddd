@@ -356,6 +356,16 @@ class TestDefinitionAgreement:
         )
         assert checks(bag) == ["condition-mismatch"]
 
+    def test_conditions_that_differ_in_their_spaces_alone_are_no_mismatch(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("output", "X", condition="defined(A)&&B>1")],
+                b=[declare("input", "X", condition="defined(A) && B > 1")],
+            ),
+        )
+        assert checks(bag) == []
+
     def test_a_condition_nobody_wrote_is_spelled_as_the_comparison_spells_one(
         self, tree: Path
     ) -> None:
@@ -426,6 +436,7 @@ class TestDefinitionAgreement:
         assert checks(self.referring(tree, "defined(F)", "defined(F)", "defined(F)")) == []
         assert checks(self.referring(tree, "defined(F)", None, None)) == []
         assert checks(self.referring(tree, None, None, None)) == []
+        assert checks(self.referring(tree, "F>1", "F > 1", "F >1")) == []
 
     def test_a_reference_mismatch_is_filed_on_the_referring_declaration(self, tree: Path) -> None:
         bag = self.referring(tree, None, "defined(F)", "defined(F)")

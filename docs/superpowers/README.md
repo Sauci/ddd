@@ -94,4 +94,5 @@ Each answers a review, named here by its date.
 | 2026-12-31 | 2026-12-25 | [What a plugin refuses of an object of a kind is told at the key the file has](plans/2026-12-31-a-plugins-own-kinds.md) | [#129](https://github.com/Sauci/ddd/pull/129), merged 2027-01-01 |
 | 2027-01-01 | 2026-12-25 | [Each value that a plugin reads in one text is told](plans/2027-01-01-several-values-of-one-text.md) | [#130](https://github.com/Sauci/ddd/pull/130), merged 2027-01-01 |
 | 2027-01-01 | 2027-01-01 | [Two faults of the CMake module](plans/2027-01-01-two-faults-of-the-cmake-module.md) | [#131](https://github.com/Sauci/ddd/pull/131), merged 2027-01-01 |
-| 2027-01-01 | 2027-01-01 | [Seven small faults of the second review](plans/2027-01-01-seven-small-faults.md) |  |
+| 2027-01-01 | 2027-01-01 | [Seven small faults of the second review](plans/2027-01-01-seven-small-faults.md) | [#132](https://github.com/Sauci/ddd/pull/132), merged 2027-01-02 |
+| 2027-01-02 | 2027-01-01 | [No outdated finding in the editor](plans/2027-01-02-no-outdated-finding-in-the-editor.md) |  |

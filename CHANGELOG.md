@@ -2336,19 +2336,24 @@ A build of DDD from its sources, and a release of it:
   opening a file runs the python of every description above it, as `ddd check` of the outer project
   would, so a repository is opened only when its build would be run.  No file format changes.
 
-* **A file's findings are withdrawn only by a run that reported on it.**  A refresh published an
-  empty list for every file it had published before and its run did not name, so opening a file of
-  another project, or a watched change with several documents open, erased findings that `ddd check`
-  still reports; and a file deleted since was read again from its path, which published a finding
-  about a file that does not exist.  A check now withdraws the files a run of it reports on and
-  finds nothing wrong with, and the files a run from the same project or document reported on the
-  last time and no run reports on now: a component taken out of its project's `includes` leaves the
-  screen, as it leaves what `ddd check` reports.  Any other file keeps its findings.  A description
-  the editor reports changed is checked again where its findings are on screen or a check ran from
-  it, whatever is open, so a pull that mends a project nobody has open mends what is shown of it.  A
-  file that was deleted has its findings emptied once and is not refreshed from its path, and an
-  open document that is not on disk, a new file not yet saved, keeps its findings.  Nothing to
-  migrate.
+* **The editor checks everything on screen again at each check, and no finding outlives its cause.**
+  A refresh published an empty list for every file it had published before and its run did not name,
+  so opening a file of another project, or a watched change with several documents open, erased
+  findings that `ddd check` still reports; a file deleted since was read again from its path, which
+  published a finding about a file that does not exist; and after a pull, what was wrong in a
+  project nobody had open could stay on screen, mended, until the server was started again.  A check
+  is now of everything on screen, whichever message asks for it: every build's project, every open
+  document, and each project whose documents are closed since while it still has a finding on screen
+  or reads an open document.  What it says replaces what was there, so a component taken out of its
+  project, a file deleted and a project mended behind the editor leave the screen as they leave the
+  report of `ddd check`, and a closed project keeps its findings for as long as `ddd check` reports
+  them, as does one that a pull took the open document out of, or left with a conflict in its own
+  file.  A file that was deleted is not read again from its path, and an open document that is not
+  on disk, a new file not yet saved, keeps its findings until it is closed.  Where one project being
+  checked includes another, or reads a file of no project, it answers for both, wherever their
+  folders lie: a types file in a folder beside its project was called no component, with the project
+  open.  A save costs the analysis of each project on screen, where it cost that of every build's
+  and of the saved file's own.  Nothing to migrate.
 
 * **A file reached through a junction or a link has its findings under one spelling.**  A file has
   two spellings, the one the client opens it under and the resolved one the loader reads it by, and
@@ -2645,9 +2650,9 @@ A build of DDD from its sources, and a release of it:
   watcher for every description, `*.ddd.json` in any case, spelt with a range of characters for each
   letter, `**/*.[dD][dD][dD].[jJ][sS][oO][nN]`, and one for `**/ddd-build.json`; a client that did
   not is asked for nothing, and a file changed behind it is read again at the next open or save.  A
-  change of a build record forgets what was found and checks again, under the records as they now
-  read, the open documents and every file whose findings are on screen; a record, or any other file
-  that is no description, is never checked as one, which had given it a finding of its own.  A
+  change of a build record forgets what was found and checks again under the records as they now
+  read; a record, or any other file that is no description, is never checked as one, which had given
+  it a finding of its own.  A
   change reported for a description named in capitals, which the loader reads, is checked with
   nothing open as well.  The client's answer to the registration, a message carrying an id and no
   method, is answered with nothing, where it was refused as a request of a method named `None`.  The
@@ -2660,10 +2665,10 @@ A build of DDD from its sources, and a release of it:
   of a folder added after the start was checked as one outside every folder, on its own, though its
   project was there to be found.  It now announces that it follows them.  A folder added is searched
   as one named at initialize, its build records found and the open documents checked again; a folder
-  removed is answered as if it had never been named: what was published under it alone is withdrawn,
-  and the open documents and what is on screen are checked again, so a file outside it keeps no
-  finding only its checks gave.  With every folder removed the server answers in the directory it
-  was started in, as for a session that named none.  Nothing to migrate.
+  removed is answered as if it had never been named: the findings of a closed project under it alone
+  are withdrawn, and an open document under it is checked as one outside every folder.  With every
+  folder removed the server answers in the directory it was started in, as for a session that named
+  none.  Nothing to migrate.
 
 * **A relative `ddd lsp -b` is read against each workspace folder.**  It was read against the
   directory the server was started in, which VS Code makes the first workspace folder: in a

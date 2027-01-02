@@ -531,7 +531,10 @@ def _read_once(path: Path, failed: dict[Path, str], descriptions: Descriptions) 
     it has read, by resolved path, ``None`` standing for a description that could not be read -
     whose reason is in the ``failed`` of the search that met it first, and in
     ``descriptions.failed`` for whoever asks later."""
-    key = path.resolve()
+    # A candidate lies in a resolved directory, so its path is mostly the resolved one: looked up
+    # as it is first, since resolving asks the disk of every directory above it, once for each
+    # candidate of each document a check is of.
+    key = path if path in descriptions else path.resolve()
     if key not in descriptions:
         descriptions[key] = _loaded(path, failed, run_plugins=descriptions.run_plugins)
         if path in failed:

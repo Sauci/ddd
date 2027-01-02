@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 from ddd.analysis import analyze
 from ddd.build_info import BuildInfo
@@ -87,6 +87,22 @@ class Run:
     def dictionary(self) -> DataDictionary | None:
         """What the analysis resolved to, or ``None`` when it did not get that far."""
         return None if self.resolved is None else self.resolved.dictionary
+
+
+class Answer(NamedTuple):
+    """One run of a check, and what it was made for (:func:`collect`): or one that a plugin stopped
+    before it was made, of a description the search above a document met."""
+
+    document: Path | None
+    """The document it answers for, by its resolved path, or ``None`` for a build's run, which is
+    made whatever is asked about."""
+    place: Path
+    """What it was made from, by its resolved path: a project's description, or the document
+    itself where that was read on its own."""
+    files: frozenset[Path]
+    """Every file it reported on, with a finding or with none."""
+    loud: bool
+    """Whether it had any finding."""
 
 
 def analyse(info: BuildInfo, *, run_plugins: bool = True) -> tuple[DiagnosticBag, frozenset[Path]]:
@@ -250,7 +266,7 @@ def collect(
     documents: Iterable[Path] = (),
     root: Path | Callable[[Path], Path] | None = None,
     buffers: Mapping[Path, Document] | None = None,
-    reported: dict[Path, set[Path]] | None = None,
+    answers: list[Answer] | None = None,
     *,
     run_plugins: bool = True,
 ) -> dict[Path, list[dict[str, Any]]]:
@@ -268,13 +284,18 @@ def collect(
     holding the document.
 
     Each project is analysed once, however many of the documents it holds or answers for, and
-    each description above them is read once: the server checks together every document that
-    messages arriving together mark, and with ten documents open a watch event marks all ten.
-    A document a build reported on is the build's alone; any other is searched for above even
-    where a run reported on it already, since a project above it that the run was not may
-    include it too. The documents no project answers for are read on their own last, once
-    every project has reported, so that which of them a project reported on does not depend on
-    the order they came in.
+    each description above them is read once: the server asks about every document that is open
+    at each check. A document a build reported on is the build's alone; any other is searched for
+    above even where a run reported on it already, since a project above it that the run was not
+    may include it too. The documents no project answers for are read on their own last.
+
+    A run made from a file that another of these runs reports on is a part of it, and says nothing
+    of its own: a sub-project does not know what the rest of the outer one produces, and a types
+    file read on its own is said to be no component, which the project listing it does not say.
+    Neither of two runs that report on each other is left out for it. Settled once every run is
+    made, so that it does not depend on the order the documents came in, or on how their paths sort:
+    read one after the other, a types file came out faulty or sound as it was asked about before its
+    project or after it. A build's run is a build's, whatever includes it.
 
     A file is counted as covered by what a run *reported on*, not only by what the run managed
     to load. The two differ exactly when a run stopped early - a plugin defect ends the read
@@ -294,12 +315,9 @@ def collect(
     not json (:meth:`~ddd.ranges.Document.range_of`). Drawn at the disk's place, a squiggle
     landed on whatever the text held there once lines were typed above it, unsaved.
 
-    ``reported``, where given, takes which files each run reported on, by the resolved path of
-    what it ran from: a build's project description, a description found above a document, or a
-    document - what its search named that could not be read, and its run on its own where it had
-    one; a document searched for is there whatever its search found. What a caller needs to tell
-    a file no run reported on this time from one that a run from the same place no longer
-    reports on, as the server does between two checks (:meth:`~ddd.lsp.server.Server.refresh`).
+    ``answers``, where given, takes each run made, once for each document it answers for: what the
+    server needs in order to ask again about what is on screen, once the document that asked for it
+    is closed (:meth:`~ddd.lsp.server.Server.refresh`).
 
     ``run_plugins`` false reads every project as ``ddd lsp --no-plugins`` asks: no plugin a
     description names is imported, by a build's run, a search above a document or a run of a
@@ -311,54 +329,72 @@ def collect(
     """The text each finding is drawn in: an open document's buffer, and any other file's disk."""
     grouped: dict[Path, list[Diagnostic]] = {}
     covered: set[Path] = set()
-    ran: dict[Path, set[Path]] = {} if reported is None else reported
+    made: list[Answer] = [] if answers is None else answers
 
-    def spoken(origin: Path, files: Iterable[Path]) -> None:
-        """What one run reported on, from ``origin``: covered, and kept under it in ``ran``."""
-        said = set(files)
-        covered.update(said)
-        ran.setdefault(origin.resolve(), set()).update(said)
+    def said(place: Path, bag: DiagnosticBag, files: frozenset[Path], *asking: Path | None) -> None:
+        """File what the run made from ``place`` found, for the documents ``asking`` for it."""
+        group_findings(bag, place, grouped)
+        covered.update(files)
+        made.extend(Answer(document, place, files, loud=bool(len(bag))) for document in asking)
 
     for info in builds:
+        place = Path(info.project).resolve()
         bag, sources = analyse(info, run_plugins=run_plugins)
-        spoken(Path(info.project), sources | group_findings(bag, Path(info.project), grouped))
+        said(place, bag, _reported_on(bag, place, sources), None)
     claimed = frozenset(covered)
     descriptions = Descriptions(run_plugins=run_plugins)
-    analysed: set[Path] = set()
+    runs: dict[Path, tuple[DiagnosticBag, frozenset[Path]]] = {}
+    """Each run no build makes, by the place it is made from, with the files it reported on."""
+    asking: dict[Path, list[Path]] = {}
+    """The documents each of them answers for."""
     alone: list[Path] = []
-    for document in documents:
-        resolved = document.resolve()
-        if resolved in claimed:
+    asked = dict.fromkeys(document.resolve() for document in documents)
+    for document in asked:
+        if document in claimed:
             continue
-        bound = root(resolved) if callable(root) else root
-        containing = resolve_projects(resolved, bound, descriptions)
+        bound = root(document) if callable(root) else root
+        containing = resolve_projects(document, bound, descriptions)
         # A candidate that could not be read is named at its own file. Without this the reader
         # gets the thin standalone analysis below and nothing at all saying why: the project
         # that would have given the full answer is broken, and only the plugin can fix it.
         # Once per file: a candidate an earlier search of this call read is not read again, nor
-        # named again by a later search that meets it, and one a run here reported on already
-        # is not named at all.
-        unreadable = DiagnosticBag()
-        for path in sorted(set(containing.failed) - covered):
-            unreadable.add("plugin-invalid", containing.failed[path], Location(path))
-        spoken(resolved, group_findings(unreadable, resolved, grouped))
+        # named again by a later search that meets it. One a build here reported on, or that is
+        # asked about itself, is not named at all: its own run says this, and what else it found.
+        for path, reason in sorted(containing.failed.items()):
+            place = path.resolve()
+            if place not in claimed and place not in asked:
+                unreadable = DiagnosticBag()
+                unreadable.add("plugin-invalid", reason, Location(place))
+                said(place, unreadable, _reported_on(unreadable, place), document)
         if not containing.projects:
-            alone.append(resolved)
+            alone.append(document)
         for loaded in containing.projects:
-            description = loaded.path.resolve()
-            if description not in analysed:
-                analysed.add(description)
+            place = loaded.path.resolve()
+            if place not in runs:
                 bag, sources = _analysed(loaded)
-                spoken(description, sources | group_findings(bag, loaded.path, grouped))
-    for resolved in alone:
-        if resolved not in covered:
-            bag, sources = _analyse_root(resolved, cache, run_plugins=run_plugins)
-            spoken(resolved, sources | group_findings(bag, resolved, grouped))
+                runs[place] = (bag, _reported_on(bag, place, sources))
+            asking.setdefault(place, []).append(document)
+    spoken = claimed.union(*(files for _, files in runs.values()))
+    for document in alone:
+        if document not in spoken:
+            bag, sources = _analyse_root(document, cache, run_plugins=run_plugins)
+            runs[document] = (bag, _reported_on(bag, document, sources))
+        if document in runs:
+            asking.setdefault(document, []).append(document)
+    for place, (bag, files) in runs.items():
+        if not any(place in others and other not in files for other, (_, others) in runs.items()):
+            said(place, bag, files, *asking[place])
 
     return {
         path: [_as_lsp(finding, drawn, path) for finding in grouped.get(path, ())]
-        for path in sorted(covered | set(grouped))
+        for path in sorted(covered)
     }
+
+
+def _reported_on(bag: DiagnosticBag, place: Path, sources: Iterable[Path] = ()) -> frozenset[Path]:
+    """Every file the run made from ``place`` reported on: each one it read, and each one it filed
+    a finding for."""
+    return frozenset(group_findings(bag, place, {}).union(sources))
 
 
 def group_findings(
@@ -380,20 +416,17 @@ def group_findings(
     check, message, place and severity - where two images differ about how loudly to report
     something, they really are saying two different things and both are kept.
     """
-    filed: set[Path] = set()
-    already = {
-        (path, finding_identity(entry)) for path, entries in grouped.items() for entry in entries
-    }
+    filed: dict[Path, set[tuple[str, Severity, Location | None, str]]] = {}
     for finding in bag.sorted:
         for entry in (finding, *_mirrors(finding)):
             path = entry.location.path if entry.location else fallback
-            filed.add(path)
-            key = (path, finding_identity(entry))
-            if key in already:
-                continue
-            already.add(key)
-            grouped.setdefault(path, []).append(entry)
-    return filed
+            if path not in filed:
+                filed[path] = {finding_identity(already) for already in grouped.get(path, ())}
+            identity = finding_identity(entry)
+            if identity not in filed[path]:
+                filed[path].add(identity)
+                grouped.setdefault(path, []).append(entry)
+    return set(filed)
 
 
 def finding_identity(finding: Diagnostic) -> tuple[str, Severity, Location | None, str]:

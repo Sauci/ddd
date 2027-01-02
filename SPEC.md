@@ -1420,9 +1420,9 @@ one on the project, and contributing checks, comparison rules and an artefact of
   the set in play is the union, because the blocks a plugin interprets may sit in any
   component, and the hooks run in the order the project files name the plugins, a module
   named twice keeping its first place. Naming a plugin runs its module: with each command
-  that loads the project, and in the language server whenever a file of the project is opened
-  or saved, or checked again after a change on disk, and whenever the server reads the project
-  description to find out whether it includes an opened file
+  that loads the project, and in the language server at each check of the project, whichever
+  file was opened, saved or changed on disk, and whenever the server reads the project
+  description to find out whether it includes a file it checks
   ([section 7.2](#72-editor-integration)). `ddd id --assign` and `ddd build-info` load no
   project, so neither runs a plugin. A run given `--no-plugins`
   ([section 7](#7-tool-interface)) runs none: no module a description names is imported, and
@@ -4217,8 +4217,10 @@ directory being its `*.ddd.json` files in sorted order, the opened file itself e
 under the default severities of [section 4](#4-consistency-checks), since the `-W` and
 `--strict` of a build are properties of a build and no record named this file. A description
 nearer the file that includes it as well is a sub-project of the outer one and is dropped: it
-does not know what the rest of the outer project produces, and `ddd check` of the outer
-project is what the file shows. A file that is itself a project description is searched for
+does not know what the rest of the outer project produces, and `ddd check` of the outer project
+is what the file shows. So is a description no build names, or a file read on its own, that
+another project in the same check reads, wherever the two lie, except where each reads the
+other. A file that is itself a project description is searched for
 above like any file, and is checked as the project it is, under those same default severities,
 where no description above includes it: it lists its components, so every check has what it
 needs, and the checks that need the whole project are exactly the ones somebody opening a
@@ -4263,17 +4265,23 @@ place of a list - a declaration typed above the one it is about - the finding is
 over that item until the file is saved. A document closed without saving, its findings drawn
 in a text whose lines are not its file's, is checked again, and they are drawn where the file
 holds their keys. Opens, saves and watched changes that arrive
-together are checked together, each project once for all of them: the server checks the
-documents they name once it has handled every message already waiting behind the first of them,
+together are checked together, each project once for all of them: the server makes that
+check once it has handled every message already waiting behind the first of them,
 and before it answers a request that came after them, never waiting for a message not yet sent.
 A save and the change the client's watcher reports for it, arriving together, are one analysis
-of the project however many of its documents are open. A check withdraws the findings of every
-file a run of it reports on and finds nothing wrong with, and of every file that a run from the
-same place - a build's project, a description above a document, a document read alone - reported
-on the last time and that no run reports on now: a component taken out of its project's
-`includes` is no longer the project's, and `ddd check` no longer reports on it. Any other file
-keeps its findings: a check from a file of another project says nothing of it, which is not
-saying it is fine. Each finding is also published at the
+of the project however many of its documents are open. A check is of everything on screen,
+whichever message asked for it: of the project of every build, of every open document, and of
+each project that answered for a document closed since - or of that document, where it was
+checked on its own - while a finding of it is on screen or it reads a document still open. What
+the check says replaces what was on screen: a component taken out of its project's `includes`
+keeps no finding of that project, a file mended or deleted behind the editor keeps none of
+what was wrong with it, and a project whose documents are closed keeps its findings for as
+long as `ddd check` reports them. So does a project that an open document is in no longer -
+its `includes` name the document no more, or it can no longer be read, which is reported at
+its own file - unless a build or a project further up answers for the document now. A
+project gone from the disk shows nothing, and is checked again once it is back. Where the
+record of a build is gone, or names another project, each file that build had a finding on
+is checked as a file no build claims. Each finding is also published at the
 locations of its notes - a note stating no place of its own being published at the first line
 of the file its finding is on, the protocol having no way to say "here". The build records a
 search discovers are announced as log messages, and a record written by a newer DDD - its
@@ -4302,12 +4310,13 @@ The server asks the client to watch every description file and every build recor
 for each letter - and `**/ddd-build.json`, once the client has said it is initialized, wherever the
 client announced that it takes such a registration while the session runs; a client that did not is
 asked for nothing, and a file changed behind the editor's back is read again at the next open or
-save. A description the client reports changed is checked again where its findings are on screen
-or a check ran from it, whatever is open, and while no document is open whether they are or not:
-a pull that mends a project nobody has open clears its findings, whatever document is open. A
+save. A change the client reports asks for a check as a save does: a pull that mends a project
+nobody has open clears its findings, whichever of its files it mends and whatever document is
+open. A project nobody has open, with nothing on screen, is checked as well where its last check
+read a file that changed, and while no document is open so is every description that changed. A
 change of a build record is a change of which projects there are and of their severities: the
-records are searched for again, and the open documents and every file whose findings are on screen
-are checked again under them. A record is never checked as a description, nor is any other file the
+records are searched for again, and the check is made under them. A record is never checked as a
+description, nor is any other file the
 client reports that is not one.
 
 A message body the server cannot parse is answered with the protocol's parse or
@@ -4347,8 +4356,9 @@ that a json file of another name starts nothing.
 The workspace folders are those the client names at `initialize`, and those it adds and
 removes while the session runs, which the server says it follows: a folder added is searched
 as one named from the start, its build records found and the open documents checked again,
-and a folder removed is answered as if it had never been named - what was published under it
-alone is withdrawn, and an open document under it is checked as one outside every folder.
+and a folder removed is answered as if it had never been named - the findings of a closed
+project under it alone are withdrawn, and an open document under it is checked as one outside
+every folder.
 
 An editor extension **shall** do no more than launch the server, point it at the build
 directories and offer to restart it: everything a reader sees is the tool's answer, and the

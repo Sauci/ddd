@@ -721,6 +721,16 @@ PLUGIN = Plugin(name="exiting", object_model=Tag)
 """
 
 
+FAILING_MODEL_PLUGIN = (
+    EXITING_MODEL_PLUGIN.replace(
+        "        sys.exit(9)\n", '        raise RuntimeError(f"failure {time.monotonic_ns()}")\n'
+    )
+    .replace("import sys\n", "import time\n")
+    .replace('"exiting"', '"failing"')
+)
+"""One whose model fails with another message each time."""
+
+
 class TestDiagnostics:
     """What the editor draws, and on which file."""
 
@@ -5804,12 +5814,12 @@ class TestServer:
     def test_opening_a_file_of_another_project_keeps_this_ones_findings(
         self, tmp_path: Path
     ) -> None:
-        """A refresh withdraws what its own run reported on, and nothing else.
+        """A check is of every open document, and not of the one just opened alone.
 
-        With no record, a run covers the document and the project above it. The other
-        project's file is outside it, so its empty answer is not "fixed": the run never looked.
-        One refresh per document, driven message by message, so that no later batching of
-        refreshes can make this pass without the rule.
+        With no record, a run covers the document and the project above it. The other project's
+        file is outside it, so its empty answer is not "fixed": that run never looked. One check
+        per document, driven message by message, so that no batching of checks can make this pass
+        without the rule.
         """
         write_tree(
             tmp_path,
@@ -5870,10 +5880,11 @@ class TestServer:
         assert errors == [], f"a clean project shows {errors}"
 
     def test_a_deleted_file_is_withdrawn_once_and_not_refreshed(self, tmp_path: Path) -> None:
-        """A pull that changes one file and deletes another, with nothing open.
+        """A pull that deletes a file, with nothing open.
 
         The deleted file's findings leave the screen with one empty list, and no run is
-        started from its path: that run is what reported a file that is not there.
+        started from its path: that run is what reported a file that is not there. The project
+        naming it is checked again, and says so at the entry that names it, as ``ddd check`` does.
         """
         write_tree(
             tmp_path,
@@ -5906,7 +5917,10 @@ class TestServer:
                 "params": {"changes": [{"uri": b.as_uri(), "type": 3}]},
             }
         )
-        assert published(writer) == {b.as_uri(): []}
+        assert {
+            uri_to_path(uri).name: [d["code"] for d in found]
+            for uri, found in published(writer).items()
+        } == {"a.ddd.json": [], "b.ddd.json": [], "p.ddd.json": ["file-not-found"]}
         # Once: a later refresh does not empty it again.
         server._handle(self.opened(a))
         withdrawals = [
@@ -9976,6 +9990,27 @@ class TestSymlinkedWorkspace:
         found = navigation.workspaces([info], link / "a.ddd.json")
         assert [len(loaded.workspace.components) for loaded in found] == [2]
 
+    def test_a_description_named_through_a_link_is_not_read_again_where_it_lies(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A record names the project through a link, and the search above a file that the project
+        does not hold meets it in its own directory: one description, read once."""
+        real, link = tmp_path / "real", tmp_path / "link"
+        write_tree(
+            real, {"p.ddd.json": project("P"), "a.ddd.json": component("A", declare("input", "X"))}
+        )
+        directory_link(link, real)
+        read: list[Path] = []
+
+        def counted(path: Path, bag: DiagnosticBag, **options: Any) -> Any:
+            read.append(path)
+            return load_workspace(path, bag, **options)
+
+        monkeypatch.setattr(navigation, "load_workspace", counted)
+        info = BuildInfo(project=(link / "p.ddd.json").as_posix())
+        navigation.workspaces([info], real / "a.ddd.json", tmp_path)
+        assert [path.name for path in read] == ["p.ddd.json", "a.ddd.json"]
+
 
 class TestTheClientsSpelling:
     """A client's path need not be the one ``resolve()`` gives for the file it names.
@@ -13397,15 +13432,14 @@ class TestAWatchedFileChanging:
 
 
 class TestWhatNoRunReportsOnLeavesTheScreen:
-    """A check withdraws the findings of a file its run reported on, and keeps those of a file no
-    run of it looked at; and a file a run reported on before, which no run reports on now - a
-    component taken out of its project's ``includes`` - keeps no findings for the session once
-    ``ddd check`` no longer reports them. And a description a pull rewrites, in a project no open
-    document belongs to, is checked again while a document of another project is open, so its
-    findings do not go on describing it as it was.
+    """A file a run reported on before, which no run reports on now - a component taken out of its
+    project's ``includes`` - keeps no findings for the session once ``ddd check`` no longer reports
+    them. And a description a pull rewrites, in a project no open document belongs to, is checked
+    again while a document of another project is open, so its findings do not go on describing it as
+    it was.
 
-    Each message is handled on its own, one check per message that marks a document, and the
-    findings are read as the last word published for each file."""
+    Each message is handled on its own, one check per message that asks for one, and the findings
+    are read as the last word published for each file."""
 
     def saved(self, path: Path) -> list[dict[str, Any]]:
         """The client typing ``path``'s text as the disk now holds it, and saving it."""
@@ -13533,7 +13567,7 @@ class TestWhatNoRunReportsOnLeavesTheScreen:
         assert server._handle(closing(p1))
         assert server._handle(holding(p2, p2.read_text(encoding="utf-8")))
         assert "definition-mismatch" in self.last_codes(writer, a1), (
-            "kept, as a check that does not report on it asks"
+            "project one is as faulty as it was"
         )
         write_tree(
             tmp_path, {"one/b1.ddd.json": component("R", declare("input", "Speed", unit="rpm"))}
@@ -13578,8 +13612,9 @@ class TestWhatNoRunReportsOnLeavesTheScreen:
         self, tmp_path: Path
     ) -> None:
         """The outer folder holds the project, the nested one its two components and no project of
-        its own, and nothing is open: the outer folder removed, the components are checked again
-        from the folder that stays, each on its own, and keep none of the project's findings."""
+        its own, and nothing is open: the outer folder removed, the project is asked about no more,
+        and its components keep none of the findings it gave them, in the folder that stays or
+        not."""
         outer, nested = tmp_path / "outer", tmp_path / "outer" / "nested"
         write_tree(
             outer,
@@ -13632,6 +13667,1204 @@ class TestWhatNoRunReportsOnLeavesTheScreen:
         record.unlink()
         assert server._handle(changed_on_disk(record, kind=3))
         assert mismatch(writer) == [1], "a kept the severity of a record that is gone"
+
+
+class TestACheckIsOfEverythingOnScreen:
+    """Whatever message asks for a check, the check is of every open document and of every project
+    with findings on screen, so that what is on screen after it is what those say now. Looking at
+    the file a message names alone, and keeping the rest as it was, left findings no run had been
+    asked about since the files behind them changed: a ``git pull`` mending a file of a project
+    nobody had open left its warnings there until the server was started again."""
+
+    WRITER: ClassVar[dict[str, Any]] = component(
+        "Pump", declare("output", "Speed", id="k7m2q9xr4t8w")
+    )
+    IDLE_LOCAL: ClassVar[dict[str, Any]] = declare("local", "Kept", id="k7m2q9xr4t8w")
+    IDLE: ClassVar[dict[str, Any]] = component("Pump", IDLE_LOCAL)
+    """The same component before it writes ``Speed``, or once it does not any more. It has no
+    finding of its own either way."""
+    READER: ClassVar[dict[str, Any]] = component("Panel", declare("input", "Speed"))
+    """What reads ``Speed``, and shows ``missing-producer`` where nothing of its project writes it:
+    a check only a project can make, so the file shows nothing read on its own."""
+
+    def started(self, tmp_path: Path, *folders: Path) -> tuple[Server, io.BytesIO]:
+        writer = io.BytesIO()
+        server = Server(io.BytesIO(), writer, root=tmp_path)
+        assert server._handle(opening(*(folders or (tmp_path,))))
+        return server, writer
+
+    def opened(self, *paths: Path) -> list[dict[str, Any]]:
+        return [holding(path, path.read_text(encoding="utf-8")) for path in paths]
+
+    def saved(self, path: Path) -> dict[str, Any]:
+        return {
+            "jsonrpc": "2.0",
+            "method": "textDocument/didSave",
+            "params": {"textDocument": {"uri": path.as_uri()}},
+        }
+
+    def told(self, server: Server, *messages: dict[str, Any]) -> None:
+        for message in messages:
+            assert server._handle(message)
+
+    def on_screen(self, tmp_path: Path, writer: io.BytesIO) -> dict[str, list[str]]:
+        """Each file with findings on screen, as a path of the tree, with their checks."""
+        return {
+            uri_to_path(uri).relative_to(tmp_path).as_posix(): sorted(
+                entry["code"] for entry in findings
+            )
+            for uri, findings in published(writer).items()
+            if findings
+        }
+
+    def mended(self, one: Path, pull: str) -> dict[str, Any]:
+        """The tree of project ``one`` before ``pull``, which leaves ``panel`` nothing to say."""
+        tree: dict[str, Any] = {
+            "p.ddd.json": project("One", "parts/*.ddd.json"),
+            "parts/panel.ddd.json": self.READER,
+        }
+        if pull == "a-file-with-nothing-on-screen-rewritten":
+            tree["parts/pump.ddd.json"] = self.IDLE
+        elif pull == "a-file-deleted":
+            tree["parts/pump.ddd.json"] = self.WRITER
+            tree["parts/spare.ddd.json"] = component(
+                "Spare", declare("output", "Speed", id="m3n8p2r5s7vx")
+            )
+        write_tree(one, tree)
+        return tree
+
+    def pulled(self, one: Path, pull: str) -> dict[str, Any]:
+        """``pull`` made in the tree of ``one``, and the event a client watching it sends."""
+        pump, spare = one / "parts" / "pump.ddd.json", one / "parts" / "spare.ddd.json"
+        if pull == "a-file-deleted":
+            spare.unlink()
+            return changed_on_disk(spare, kind=3)
+        if pull == "the-project-deleted":
+            (one / "p.ddd.json").unlink()
+            return changed_on_disk(one / "p.ddd.json", kind=3)
+        write_tree(one, {"parts/pump.ddd.json": self.WRITER})
+        return changed_on_disk(pump, kind=1 if pull == "a-file-added" else 2)
+
+    @pytest.mark.parametrize("open_elsewhere", [True, False])
+    @pytest.mark.parametrize(
+        "pull",
+        [
+            "a-file-with-nothing-on-screen-rewritten",
+            "a-file-deleted",
+            "a-file-added",
+            "the-project-deleted",
+        ],
+    )
+    def test_a_pull_that_mends_a_project_nobody_has_open_clears_its_findings(
+        self, tmp_path: Path, pull: str, open_elsewhere: bool
+    ) -> None:
+        """Each finding of the project goes with its cause, and the cause is in another file than
+        the finding: one that has nothing on screen itself, one that is gone, one that was not
+        there. Whether a document of another project is open makes no difference."""
+        one, panel = tmp_path / "one", tmp_path / "one" / "parts" / "panel.ddd.json"
+        self.mended(one, pull)
+        write_tree(tmp_path, {"two/lamp.ddd.json": component("Lamp", declare("output", "Lit"))})
+        lamp = tmp_path / "two" / "lamp.ddd.json"
+        shown = {"two/lamp.ddd.json": ["missing-id"]} if open_elsewhere else {}
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel), closing(panel))
+        if open_elsewhere:
+            self.told(server, *self.opened(lamp))
+        assert self.on_screen(tmp_path, writer).keys() > shown.keys(), "the project shows nothing"
+        self.told(server, self.pulled(one, pull))
+        assert self.on_screen(tmp_path, writer) == shown
+
+    def test_a_client_reporting_no_file_has_them_cleared_by_the_next_check(
+        self, tmp_path: Path
+    ) -> None:
+        """Nothing watches the files, and the reader saves a document of another project."""
+        one, panel = tmp_path / "one", tmp_path / "one" / "parts" / "panel.ddd.json"
+        self.mended(one, "a-file-with-nothing-on-screen-rewritten")
+        write_tree(tmp_path, {"two/lamp.ddd.json": component("Lamp", declare("input", "Lit"))})
+        lamp = tmp_path / "two" / "lamp.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel), closing(panel), *self.opened(lamp))
+        assert self.on_screen(tmp_path, writer) == {
+            "one/parts/panel.ddd.json": ["missing-producer"]
+        }
+        self.pulled(one, "a-file-with-nothing-on-screen-rewritten")
+        self.told(server, self.saved(lamp))
+        assert self.on_screen(tmp_path, writer) == {}
+
+    def test_a_pull_that_breaks_a_project_closed_since_shows_it(self, tmp_path: Path) -> None:
+        """The other way round: the project was opened and closed with nothing wrong, and a file
+        of it its check read is rewritten, while a document of another project is open."""
+        write_tree(
+            tmp_path,
+            {
+                "one/p.ddd.json": project("One", "parts/*.ddd.json"),
+                "one/parts/panel.ddd.json": self.READER,
+                "one/parts/pump.ddd.json": self.WRITER,
+                "two/lamp.ddd.json": component("Lamp", declare("input", "Lit")),
+            },
+        )
+        panel = tmp_path / "one" / "parts" / "panel.ddd.json"
+        pump, lamp = panel.with_name("pump.ddd.json"), tmp_path / "two" / "lamp.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel), closing(panel), *self.opened(lamp))
+        assert self.on_screen(tmp_path, writer) == {}
+        write_tree(tmp_path, {"one/parts/pump.ddd.json": self.IDLE})
+        self.told(server, changed_on_disk(pump))
+        assert self.on_screen(tmp_path, writer) == {
+            "one/parts/panel.ddd.json": ["missing-producer"]
+        }
+
+    def test_a_component_of_two_projects_keeps_the_findings_of_both(self, tmp_path: Path) -> None:
+        """Each project has a finding of its own about the component they share, and the other none:
+        opening a document of one, or of neither, takes no finding of the other away."""
+        write_tree(
+            tmp_path,
+            {
+                "shared/pump.ddd.json": self.WRITER,
+                "a/a.ddd.json": project("A", "../shared/pump.ddd.json", "gauge.ddd.json"),
+                "a/gauge.ddd.json": component("Gauge", declare("input", "Speed", unit="rpm")),
+                "b/b.ddd.json": project("B", "../shared/pump.ddd.json"),
+                "c/c.ddd.json": component("C", declare("input", "Lit")),
+            },
+        )
+        a, b, c = (tmp_path / name / f"{name}.ddd.json" for name in "abc")
+        both = {
+            "a/gauge.ddd.json": ["definition-mismatch"],
+            "shared/pump.ddd.json": ["definition-mismatch", "unused-output"],
+        }
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(a, b))
+        assert self.on_screen(tmp_path, writer) == both
+        self.told(server, *self.opened(c))
+        assert self.on_screen(tmp_path, writer) == both
+        self.told(server, closing(a), self.saved(b))
+        assert self.on_screen(tmp_path, writer) == both
+
+    def test_a_folder_added_shows_nothing_of_a_project_nobody_opened(self, tmp_path: Path) -> None:
+        """``app`` is open and has findings about a component ``lib`` holds as well. Another folder
+        is added, which changes nothing of either, and ``lib`` is no more on screen than before."""
+        work, extra = tmp_path / "work", tmp_path / "extra"
+        write_tree(
+            work,
+            {
+                "app/app.ddd.json": project("App", "../lib/pump.ddd.json", "gauge.ddd.json"),
+                "app/gauge.ddd.json": component("Gauge", declare("input", "Speed", unit="rpm")),
+                "lib/lib.ddd.json": project("Lib", "pump.ddd.json"),
+                "lib/pump.ddd.json": self.WRITER,
+            },
+        )
+        extra.mkdir()
+        server, writer = self.started(tmp_path, work)
+        self.told(server, *self.opened(work / "app" / "app.ddd.json"))
+        shown = self.on_screen(tmp_path, writer)
+        assert shown == {
+            "work/app/gauge.ddd.json": ["definition-mismatch"],
+            "work/lib/pump.ddd.json": ["definition-mismatch"],
+        }
+        self.told(server, folders_changed(added=[extra]))
+        assert self.on_screen(tmp_path, writer) == shown
+
+    def test_an_open_component_taken_out_of_its_project_is_checked_on_its_own(
+        self, tmp_path: Path
+    ) -> None:
+        """The project is saved without the component, both being open, and the client reports no
+        file: the component shows what it shows read on its own, as it would opened now."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("input", "In"), declare("output", "Out")),
+            },
+        )
+        p, a = tmp_path / "p.ddd.json", tmp_path / "a.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(p, a))
+        assert codes(writer, a) == ["missing-id", "missing-producer", "unused-output"]
+        write_tree(tmp_path, {"p.ddd.json": project("P")})
+        self.told(server, self.saved(p))
+        assert codes(writer, a) == ["missing-id"]
+
+    def test_a_document_leaving_its_project_takes_none_of_its_findings_along(
+        self, tmp_path: Path
+    ) -> None:
+        """One document of the project is closed, its finding on screen, and another is open. A pull
+        takes the open one out of the project, which still has its finding to show."""
+        write_tree(
+            tmp_path,
+            {
+                "one/p.ddd.json": project("One", "panel.ddd.json", "pump.ddd.json"),
+                "one/panel.ddd.json": self.READER,
+                "one/pump.ddd.json": self.IDLE,
+            },
+        )
+        one, panel, pump = (
+            tmp_path / "one" / name for name in ("p.ddd.json", "panel.ddd.json", "pump.ddd.json")
+        )
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel), closing(panel), *self.opened(pump))
+        shown = {"one/panel.ddd.json": ["missing-producer"]}
+        assert self.on_screen(tmp_path, writer) == shown
+        write_tree(tmp_path, {"one/p.ddd.json": project("One", "panel.ddd.json")})
+        self.told(server, changed_on_disk(one), self.saved(pump))
+        assert self.on_screen(tmp_path, writer) == shown
+
+    @pytest.mark.parametrize("heard", ["reported", "at-the-next-save"])
+    @pytest.mark.parametrize(
+        ("broken", "left"),
+        [
+            pytest.param(
+                "p.ddd.json",
+                {"p.ddd.json": ["json-syntax"], "sub/panel.ddd.json": ["missing-producer"]},
+                id="the-project",
+            ),
+            pytest.param(
+                "sub/s.ddd.json",
+                {"sub/s.ddd.json": ["json-syntax"]},
+                id="a-part-of-it",
+            ),
+        ],
+    )
+    def test_a_project_a_pull_leaves_unreadable_shows_where(
+        self, tmp_path: Path, broken: str, left: dict[str, list[str]], heard: str
+    ) -> None:
+        """A pull stops at a conflict in the project of the open component, or in the part of it
+        that holds the component. Nothing says any more that the project holds it, and the project
+        is where the reader is told of the conflict."""
+        tree = {
+            "p.ddd.json": project("P", "sub/s.ddd.json"),
+            "sub/s.ddd.json": project("S", "panel.ddd.json"),
+            "sub/panel.ddd.json": self.READER,
+        }
+        write_tree(tmp_path, tree)
+        panel, conflict = tmp_path / "sub" / "panel.ddd.json", tmp_path / broken
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel))
+        assert self.on_screen(tmp_path, writer) == {"sub/panel.ddd.json": ["missing-producer"]}
+        told = changed_on_disk(conflict) if heard == "reported" else self.saved(panel)
+        conflict.write_text("<<<<<<< HEAD\n", encoding="utf-8")
+        for message in (told, self.saved(panel)):
+            self.told(server, message)
+            assert self.on_screen(tmp_path, writer) == left
+        write_tree(tmp_path, tree)
+        self.told(server, told)
+        assert self.on_screen(tmp_path, writer) == {"sub/panel.ddd.json": ["missing-producer"]}
+
+    @pytest.mark.parametrize("heard", ["reported", "at-the-next-save"])
+    @pytest.mark.parametrize("left_for", ["none", "another", "one-open-elsewhere"])
+    def test_a_project_the_open_document_has_left_keeps_its_findings(
+        self, tmp_path: Path, left_for: str, heard: str
+    ) -> None:
+        """A pull takes the open component out of its project, or into another one, or leaves it to
+        a project of another folder, open as well, which has it too. The project was never opened
+        itself, and another component of it is as wrong as before: the finding stays until that is
+        mended."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "pump.ddd.json", "panel.ddd.json"),
+                "q.ddd.json": project("Q"),
+                "r/r.ddd.json": project("R", "../pump.ddd.json"),
+                "pump.ddd.json": self.IDLE,
+                "panel.ddd.json": self.READER,
+            },
+        )
+        p, q = tmp_path / "p.ddd.json", tmp_path / "q.ddd.json"
+        pump, panel = tmp_path / "pump.ddd.json", tmp_path / "panel.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(pump))
+        if left_for == "one-open-elsewhere":
+            self.told(server, *self.opened(tmp_path / "r" / "r.ddd.json"))
+        shown = {"panel.ddd.json": ["missing-producer"]}
+        assert self.on_screen(tmp_path, writer) == shown
+        write_tree(tmp_path, {"p.ddd.json": project("P", "panel.ddd.json")})
+        if left_for == "another":
+            write_tree(tmp_path, {"q.ddd.json": project("Q", "pump.ddd.json")})
+        self.told(server, changed_on_disk(p, q) if heard == "reported" else self.saved(pump))
+        assert self.on_screen(tmp_path, writer) == shown
+        self.told(server, self.saved(pump))
+        assert self.on_screen(tmp_path, writer) == shown
+        write_tree(tmp_path, {"panel.ddd.json": component("Panel", self.IDLE_LOCAL)})
+        self.told(server, changed_on_disk(panel) if heard == "reported" else self.saved(pump))
+        assert self.on_screen(tmp_path, writer) == {}
+
+    def test_a_project_found_further_up_answers_for_the_open_document_from_then_on(
+        self, tmp_path: Path
+    ) -> None:
+        """The component is open and its project says nobody writes what it reads. A pull brings a
+        project in the folder above that includes the component and its writer: that one answers for
+        it now, as for a document opened now, and what the nearer one said of it goes."""
+        write_tree(
+            tmp_path,
+            {
+                "sub/near.ddd.json": project("Near", "panel.ddd.json"),
+                "sub/panel.ddd.json": self.READER,
+            },
+        )
+        panel, top = tmp_path / "sub" / "panel.ddd.json", tmp_path / "top.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel))
+        assert self.on_screen(tmp_path, writer) == {"sub/panel.ddd.json": ["missing-producer"]}
+        write_tree(
+            tmp_path,
+            {
+                "top.ddd.json": project("Top", "sub/panel.ddd.json", "pump.ddd.json"),
+                "pump.ddd.json": self.WRITER,
+            },
+        )
+        self.told(server, changed_on_disk(top, kind=1))
+        assert self.on_screen(tmp_path, writer) == {}
+
+    def test_a_change_of_a_project_nobody_opened_shows_nothing_of_it(self, tmp_path: Path) -> None:
+        """A document is open, and a pull changes a faulty project nobody has opened: what the
+        reader has on screen stays what they work on."""
+        write_tree(
+            tmp_path,
+            {
+                "one/p.ddd.json": project("One", "panel.ddd.json"),
+                "one/panel.ddd.json": self.READER,
+                "two/lamp.ddd.json": self.IDLE,
+            },
+        )
+        panel, lamp = tmp_path / "one" / "panel.ddd.json", tmp_path / "two" / "lamp.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(lamp), changed_on_disk(panel))
+        assert self.on_screen(tmp_path, writer) == {}
+
+    def test_an_open_document_with_nothing_to_show_is_checked_like_any_other(
+        self, tmp_path: Path
+    ) -> None:
+        """Nothing is on screen, and a pull brings the project of the open component, which has a
+        finding for it."""
+        write_tree(tmp_path, {"panel.ddd.json": self.READER})
+        panel, p = tmp_path / "panel.ddd.json", tmp_path / "p.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel))
+        assert self.on_screen(tmp_path, writer) == {}
+        write_tree(tmp_path, {"p.ddd.json": project("P", "panel.ddd.json")})
+        self.told(server, changed_on_disk(p, kind=1))
+        assert self.on_screen(tmp_path, writer) == {"panel.ddd.json": ["missing-producer"]}
+
+    def test_a_closed_project_in_a_folder_that_stays_is_still_checked(self, tmp_path: Path) -> None:
+        """It lies in two folders of the workspace, one inside the other, and the outer is removed.
+        Its findings are neither lost nor kept as they were: one is mended since."""
+        outer, nested = tmp_path / "outer", tmp_path / "outer" / "nested"
+        write_tree(
+            nested,
+            {
+                "p.ddd.json": project("P", "panel.ddd.json", "pump.ddd.json", "gone.ddd.json"),
+                "panel.ddd.json": self.READER,
+                "pump.ddd.json": self.IDLE,
+            },
+        )
+        p = nested / "p.ddd.json"
+        server, writer = self.started(tmp_path, outer, nested)
+        self.told(server, *self.opened(p), closing(p))
+        assert self.on_screen(tmp_path, writer) == {"outer/nested/p.ddd.json": ["file-not-found"]}
+        write_tree(nested, {"p.ddd.json": project("P", "panel.ddd.json", "pump.ddd.json")})
+        self.told(server, folders_changed(removed=[outer]))
+        assert self.on_screen(tmp_path, writer) == {
+            "outer/nested/panel.ddd.json": ["missing-producer"]
+        }
+
+    def stopped(self, tmp_path: Path, *also: str) -> tuple[Path, Path]:
+        """A project that a plugin stops, which names ``also`` beside two components, and the
+        component that the plugin has nothing to do with."""
+        write_tree(
+            tmp_path,
+            {
+                "tools/failing_plugin.py": FAILING_MODEL_PLUGIN,
+                "p.ddd.json": project(
+                    "P", "b.ddd.json", "a.ddd.json", *also, plugins=["tools/failing_plugin.py"]
+                ),
+                "a.ddd.json": component("A", declare("input", "X")),
+                "b.ddd.json": component(
+                    "B", declare("input", "Y", extensions={"failing": {"tag": "t"}})
+                ),
+            },
+        )
+        return tmp_path / "p.ddd.json", tmp_path / "a.ddd.json"
+
+    def test_a_description_a_plugin_stops_is_named_once_beside_its_build(
+        self, tmp_path: Path
+    ) -> None:
+        """The plugin says something else each time it fails. The project it stops is run by its
+        build, and is met again by the search above an open component: it has failed once, as far as
+        the reader is concerned, and a file it does not find is told as well."""
+        p, a = self.stopped(tmp_path, "gone.ddd.json")
+        build_record(tmp_path, p)
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(a))
+        assert self.on_screen(tmp_path, writer) == {
+            "p.ddd.json": ["file-not-found", "plugin-invalid"]
+        }
+
+    def test_a_stopped_description_met_through_a_link_to_it_says_all_when_open(
+        self, tmp_path: Path
+    ) -> None:
+        """The project above the open component is a link to one kept in another folder. Open as
+        well, the project is the file the link is to, and is not named once more for the link: the
+        two go out under one uri, where the one finding of the link would take the place of all that
+        the project has. Made with ``symlink_to``, as the other file links of this suite are."""
+        write_tree(
+            tmp_path,
+            {
+                "tools/failing_plugin.py": FAILING_MODEL_PLUGIN,
+                "kept/p.ddd.json": project(
+                    "P",
+                    "../src/b.ddd.json",
+                    "../src/a.ddd.json",
+                    "../src/gone.ddd.json",
+                    plugins=["../tools/failing_plugin.py"],
+                ),
+                "src/a.ddd.json": component("A", declare("input", "X")),
+                "src/b.ddd.json": component(
+                    "B", declare("input", "Y", extensions={"failing": {"tag": "t"}})
+                ),
+            },
+        )
+        p = tmp_path / "kept" / "p.ddd.json"
+        (tmp_path / "src" / "app.ddd.json").symlink_to(p)
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(tmp_path / "src" / "a.ddd.json"))
+        assert self.on_screen(tmp_path, writer) == {"kept/p.ddd.json": ["plugin-invalid"]}
+        self.told(server, *self.opened(p))
+        assert self.on_screen(tmp_path, writer) == {
+            "kept/p.ddd.json": ["file-not-found", "plugin-invalid"]
+        }
+
+    def test_an_open_description_a_plugin_stops_says_all_it_has_to_say(
+        self, tmp_path: Path
+    ) -> None:
+        """The same without a build. Met by the search alone, it is said to be stopped. Open itself,
+        it says what ``ddd check`` of it says, once, whichever of the two was opened first."""
+        p, a = self.stopped(tmp_path, "gone.ddd.json")
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(a))
+        assert self.on_screen(tmp_path, writer) == {"p.ddd.json": ["plugin-invalid"]}
+        said = {"p.ddd.json": ["file-not-found", "plugin-invalid"]}
+        self.told(server, *self.opened(p))
+        assert self.on_screen(tmp_path, writer) == said
+        self.told(server, self.saved(a))
+        assert self.on_screen(tmp_path, writer) == said
+
+    @pytest.mark.parametrize("closed", ["p.ddd.json", "a.ddd.json"])
+    def test_a_project_a_plugin_stops_no_more_says_what_is_wrong_with_it(
+        self, tmp_path: Path, closed: str
+    ) -> None:
+        """A file of the stopped project was opened and is closed, and one of no project, beside it,
+        is open. A pull takes the plugin out, and the project has findings of its own."""
+        self.stopped(tmp_path, "gone.ddd.json")
+        write_tree(tmp_path, {"lamp.ddd.json": component("Lamp", declare("input", "Lit"))})
+        p, lamp = tmp_path / "p.ddd.json", tmp_path / "lamp.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(tmp_path / closed), closing(tmp_path / closed))
+        self.told(server, *self.opened(lamp))
+        assert "plugin-invalid" in self.on_screen(tmp_path, writer)["p.ddd.json"]
+        write_tree(tmp_path, {"p.ddd.json": project("P", "a.ddd.json")})
+        self.told(server, changed_on_disk(p))
+        assert self.on_screen(tmp_path, writer) == {"a.ddd.json": ["missing-producer"]}
+
+    @pytest.mark.parametrize("before", ["loud", "quiet"])
+    def test_a_project_gone_with_a_branch_is_back_with_it(
+        self, tmp_path: Path, before: str
+    ) -> None:
+        """A project is closed and a document of another is open. The branch switched to does not
+        have the project, and the switch back brings it, with what is wrong with it."""
+        tree = {
+            "one/p.ddd.json": project("One", "panel.ddd.json"),
+            "one/panel.ddd.json": self.READER,
+        }
+        write_tree(tmp_path, {**tree, "two/lamp.ddd.json": self.IDLE})
+        p, panel = tmp_path / "one" / "p.ddd.json", tmp_path / "one" / "panel.ddd.json"
+        if before == "quiet":
+            write_tree(tmp_path, {"one/panel.ddd.json": component("Panel", self.IDLE_LOCAL)})
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel), closing(panel))
+        self.told(server, *self.opened(tmp_path / "two" / "lamp.ddd.json"))
+        shown = {"one/panel.ddd.json": ["missing-producer"]}
+        assert self.on_screen(tmp_path, writer) == (shown if before == "loud" else {})
+        for path in (p, panel):
+            path.unlink()
+        self.told(server, changed_on_disk(p, panel, kind=3))
+        assert self.on_screen(tmp_path, writer) == {}
+        write_tree(tmp_path, tree)
+        self.told(server, changed_on_disk(p, panel, kind=1))
+        assert self.on_screen(tmp_path, writer) == shown
+
+    def test_a_project_gone_from_above_the_open_document_is_back_without_it(
+        self, tmp_path: Path
+    ) -> None:
+        """The same of the project that the open component is in, which comes back without the
+        component: it is the project that was on screen, and is as faulty as before."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "pump.ddd.json", "panel.ddd.json"),
+                "pump.ddd.json": self.IDLE,
+                "panel.ddd.json": self.READER,
+            },
+        )
+        p, pump = tmp_path / "p.ddd.json", tmp_path / "pump.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(pump))
+        shown = {"panel.ddd.json": ["missing-producer"]}
+        assert self.on_screen(tmp_path, writer) == shown
+        p.unlink()
+        for message in (changed_on_disk(p, kind=3), self.saved(pump)):
+            self.told(server, message)
+            assert self.on_screen(tmp_path, writer) == {}
+        write_tree(tmp_path, {"p.ddd.json": project("P", "panel.ddd.json")})
+        self.told(server, changed_on_disk(p, kind=1))
+        assert self.on_screen(tmp_path, writer) == shown
+
+    def test_what_a_check_remembers_does_not_grow_with_the_checks(self, tmp_path: Path) -> None:
+        """The open component and its project are both gone from the disk, and the document is saved
+        again and again in a buffer of no file: the project is remembered once, for the day it is
+        back."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "pump.ddd.json", "panel.ddd.json"),
+                "pump.ddd.json": self.IDLE,
+                "panel.ddd.json": self.READER,
+                "lamp.ddd.json": self.IDLE,
+            },
+        )
+        p, pump, lamp = (tmp_path / f"{name}.ddd.json" for name in ("p", "pump", "lamp"))
+        server, _ = self.started(tmp_path)
+        self.told(server, *self.opened(pump, lamp))
+        p.unlink()
+        pump.unlink()
+        for _ in range(5):
+            self.told(server, self.saved(lamp))
+            assert [answer.place for answer in server._answers].count(p) == 1
+
+    def test_what_a_project_speaks_for_is_not_read_on_its_own_again(self, tmp_path: Path) -> None:
+        """A types file opened with no project above it is told that it is no component, and is
+        closed. The project in the next folder, opened after it, lists it. Closed in its turn, with
+        nothing to say, it leaves the screen empty: what the file was told on its own is not said
+        again, since the reader has seen that it is not so."""
+        lit = {
+            "type": "scalar",
+            "name": "Lit_t",
+            "datatype": "uint8",
+            "conversion": {"kind": "identity"},
+        }
+        write_tree(
+            tmp_path,
+            {
+                "common/types.ddd.json": {"types": [lit]},
+                "app/p.ddd.json": project("P", "../common/types.ddd.json"),
+                "other/pump.ddd.json": self.IDLE,
+            },
+        )
+        types, p = tmp_path / "common" / "types.ddd.json", tmp_path / "app" / "p.ddd.json"
+        pump = tmp_path / "other" / "pump.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(types), closing(types))
+        assert self.on_screen(tmp_path, writer) == {"common/types.ddd.json": ["file-kind"]}
+        self.told(server, *self.opened(p), closing(p))
+        assert self.on_screen(tmp_path, writer) == {}
+        self.told(server, *self.opened(pump), self.saved(pump))
+        assert self.on_screen(tmp_path, writer) == {}
+
+    def test_a_record_naming_another_project_leaves_nothing_of_the_first(
+        self, tmp_path: Path
+    ) -> None:
+        """The project is given another name in the cmake lists and configured again: the record
+        names the description of the new name, and the one of the old name stays on the disk, which
+        no build checks any more. Read as the project it is, it told the reader as an error what the
+        build told as an information, for as long as the file was there."""
+        made = "build/ddd/firmware.elf"
+        write_tree(
+            tmp_path,
+            {
+                "src/panel.ddd.json": self.READER,
+                f"{made}/demo.ddd.json": project("Demo", "../../../src/*.ddd.json"),
+                f"{made}/engine.ddd.json": project("Engine", "../../../src/*.ddd.json"),
+            },
+        )
+        panel = tmp_path / "src" / "panel.ddd.json"
+        told = {"severity": ["missing-producer=info"]}
+        record = build_record(tmp_path, tmp_path / made / "demo.ddd.json", **told)
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel))
+        build_record(tmp_path, tmp_path / made / "engine.ddd.json", **told)
+        for message in (changed_on_disk(record), self.saved(panel)):
+            self.told(server, message)
+            assert [entry["severity"] for entry in published(writer)[panel.as_uri()]] == [3]
+
+    def test_a_build_configured_since_answers_in_the_place_of_the_project_above(
+        self, tmp_path: Path
+    ) -> None:
+        """The project above the open component says as an error that nothing writes what it reads.
+        The image is configured for the first time, and its record names a description that the
+        build made, and makes an information of that. The reader is told it once, as the build
+        tells it."""
+        made = "build/ddd/firmware.elf/firmware.ddd.json"
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "panel.ddd.json"),
+                "panel.ddd.json": self.READER,
+                made: project("Firmware", "../../../panel.ddd.json"),
+            },
+        )
+        panel = tmp_path / "panel.ddd.json"
+
+        def severities(writer: io.BytesIO) -> list[int]:
+            return [entry["severity"] for entry in published(writer)[panel.as_uri()]]
+
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel))
+        assert severities(writer) == [1]
+        record = build_record(tmp_path, tmp_path / made, severity=["missing-producer=info"])
+        for message in (changed_on_disk(record, kind=1), self.saved(panel)):
+            self.told(server, message)
+            assert severities(writer) == [3]
+
+    @pytest.mark.parametrize("named", ["as-it-lies", "through-a-link"])
+    def test_a_component_taken_out_of_the_project_of_a_build_is_asked_about_by_nobody(
+        self, tmp_path: Path, named: str
+    ) -> None:
+        """It has a finding that it would be told of read on its own, and nobody opened it. Once the
+        project does not name it any more nothing on screen has to do with it, however the record
+        spells the project, which is the build's as it was."""
+        write_tree(
+            tmp_path / "real",
+            {
+                "p.ddd.json": project("P", "pump.ddd.json", "lamp.ddd.json"),
+                "pump.ddd.json": self.IDLE,
+                "lamp.ddd.json": component("Lamp", declare("output", "Lit")),
+            },
+        )
+        directory_link(tmp_path / "link", tmp_path / "real")
+        by = tmp_path / ("link" if named == "through-a-link" else "real")
+        build_record(tmp_path, by / "p.ddd.json", severity=["unused-output=ignore"])
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(tmp_path / "real" / "pump.ddd.json"))
+        assert self.on_screen(tmp_path, writer) == {"real/lamp.ddd.json": ["missing-id"]}
+        write_tree(tmp_path / "real", {"p.ddd.json": project("P", "pump.ddd.json")})
+        self.told(server, changed_on_disk(tmp_path / "real" / "p.ddd.json"))
+        assert self.on_screen(tmp_path, writer) == {}
+
+    def test_the_collector_says_who_answered_for_whom(self, tmp_path: Path) -> None:
+        """Each run with the document it was made for, once for each of them, and with every file it
+        read or has a finding of: a build's for none, a project's for a component below it and for
+        itself, and one of a document on its own, which need not be on the disk yet."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "pump.ddd.json", "panel.ddd.json"),
+                "pump.ddd.json": self.IDLE,
+                "panel.ddd.json": self.READER,
+                "lone/lamp.ddd.json": component("Lamp", declare("output", "Lit")),
+                "made/q.ddd.json": project("Q", "../parts/idle.ddd.json"),
+                "parts/idle.ddd.json": self.IDLE,
+            },
+        )
+        build_record(tmp_path, tmp_path / "made" / "q.ddd.json")
+        p, pump, panel = (tmp_path / f"{name}.ddd.json" for name in ("p", "pump", "panel"))
+        lamp, draft = tmp_path / "lone" / "lamp.ddd.json", tmp_path / "lone" / "draft.ddd.json"
+        q, idle = tmp_path / "made" / "q.ddd.json", tmp_path / "parts" / "idle.ddd.json"
+        answers: list[service.Answer] = []
+        service.collect(
+            discover(tmp_path), [pump, p, lamp, draft, idle], root=tmp_path, answers=answers
+        )
+        assert sorted(answers, key=str) == sorted(
+            [
+                service.Answer(None, q, frozenset({q, idle}), loud=False),
+                service.Answer(pump, p, frozenset({p, pump, panel}), loud=True),
+                service.Answer(p, p, frozenset({p, pump, panel}), loud=True),
+                service.Answer(lamp, lamp, frozenset({lamp}), loud=True),
+                service.Answer(draft, draft, frozenset({draft}), loud=True),
+            ],
+            key=str,
+        )
+
+    def test_a_finding_that_moves_to_the_other_spelling_of_its_file_is_shown(
+        self, tmp_path: Path
+    ) -> None:
+        """A record names the project through a link, and what the plugin says of it goes out for
+        the file as the record spells it. The plugin is taken out, and the finding left is for the
+        file as the disk has it: one uri, whose findings are withdrawn before the new ones are sent.
+        """
+        p, a = self.stopped(tmp_path / "real")
+        link = tmp_path / "zlink"
+        directory_link(link, tmp_path / "real")
+        build_record(tmp_path, link / "p.ddd.json")
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(a))
+        assert self.on_screen(tmp_path, writer) == {"real/p.ddd.json": ["plugin-invalid"]}
+        write_tree(tmp_path / "real", {"p.ddd.json": project("P", "gone.ddd.json")})
+        self.told(server, changed_on_disk(p))
+        assert self.on_screen(tmp_path, writer) == {"real/p.ddd.json": ["file-not-found"]}
+
+    def refused(self, monkeypatch: pytest.MonkeyPatch, place: Path) -> None:
+        """Have ``Path.exists`` raise for ``place``, as it does up to python 3.13 where the folder
+        may not be searched, or its share is gone."""
+        original = Path.exists
+
+        def raising(path: Path, **options: Any) -> bool:
+            if path == place:
+                raise PermissionError(13, "Permission denied", str(path))
+            return original(path, **options)
+
+        monkeypatch.setattr(Path, "exists", raising)
+
+    def test_an_open_document_in_a_folder_that_may_not_be_read_stops_no_check(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """It is asked whether the file of an open document is still there, at each check and when
+        the document is closed: one that cannot be asked about is not."""
+        write_tree(
+            tmp_path,
+            {
+                "one/lamp.ddd.json": component("Lamp", declare("output", "Lit")),
+                "two/lamp.ddd.json": component("Lamp", declare("output", "Lit")),
+            },
+        )
+        one, two = tmp_path / "one" / "lamp.ddd.json", tmp_path / "two" / "lamp.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(one))
+        self.refused(monkeypatch, one)
+        self.told(server, *self.opened(two))
+        assert self.on_screen(tmp_path, writer) == {
+            "one/lamp.ddd.json": ["missing-id"],
+            "two/lamp.ddd.json": ["missing-id"],
+        }
+        self.told(server, closing(one))
+        assert self.on_screen(tmp_path, writer) == {"two/lamp.ddd.json": ["missing-id"]}
+
+    def test_a_project_in_a_folder_that_may_not_be_read_stops_no_check(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The closed project in there is taken for one that is gone, and the document just opened
+        is checked. Once it can be read again it says what is wrong with it."""
+        write_tree(
+            tmp_path,
+            {
+                "one/p.ddd.json": project("One", "panel.ddd.json"),
+                "one/panel.ddd.json": self.READER,
+                "two/lamp.ddd.json": component("Lamp", declare("output", "Lit")),
+            },
+        )
+        p, panel = tmp_path / "one" / "p.ddd.json", tmp_path / "one" / "panel.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel), closing(panel))
+        lamp = {"two/lamp.ddd.json": ["missing-id"]}
+        with monkeypatch.context() as patched:
+            self.refused(patched, p)
+            self.told(server, *self.opened(tmp_path / "two" / "lamp.ddd.json"))
+            assert self.on_screen(tmp_path, writer) == lamp
+        self.told(server, self.saved(tmp_path / "two" / "lamp.ddd.json"))
+        assert self.on_screen(tmp_path, writer) == {
+            **lamp,
+            "one/panel.ddd.json": ["missing-producer"],
+        }
+
+    def test_a_project_outside_every_folder_outlives_a_folder_removed(self, tmp_path: Path) -> None:
+        """It was opened from elsewhere and closed with a finding, which no folder gave it."""
+        write_tree(
+            tmp_path,
+            {
+                "out/p.ddd.json": project("Out", "panel.ddd.json"),
+                "out/panel.ddd.json": self.READER,
+                "one/lamp.ddd.json": self.IDLE,
+                "two/lamp.ddd.json": self.IDLE,
+            },
+        )
+        p = tmp_path / "out" / "p.ddd.json"
+        server, writer = self.started(tmp_path, tmp_path / "one", tmp_path / "two")
+        self.told(server, *self.opened(p), closing(p))
+        shown = {"out/panel.ddd.json": ["missing-producer"]}
+        assert self.on_screen(tmp_path, writer) == shown
+        self.told(server, folders_changed(removed=[tmp_path / "two"]))
+        assert self.on_screen(tmp_path, writer) == shown
+
+    def test_an_open_document_deleted_has_its_project_checked_again(self, tmp_path: Path) -> None:
+        """A branch switched under an open editor takes the document's file away. Its project, whose
+        pattern matches the file no more, does not hold the document any longer, and has a finding
+        to show now that what the document wrote is written by nobody."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "parts/*.ddd.json"),
+                "parts/panel.ddd.json": self.READER,
+                "parts/pump.ddd.json": self.WRITER,
+            },
+        )
+        pump = tmp_path / "parts" / "pump.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(pump))
+        assert self.on_screen(tmp_path, writer) == {}
+        pump.unlink()
+        self.told(server, changed_on_disk(pump, kind=3))
+        assert self.on_screen(tmp_path, writer) == {
+            "parts/panel.ddd.json": ["missing-producer"],
+            "parts/pump.ddd.json": ["file-not-found"],
+        }
+
+    @pytest.mark.parametrize("typed", ["", json.dumps(component("Draft"))])
+    def test_a_new_document_closed_unsaved_leaves_nothing(self, tmp_path: Path, typed: str) -> None:
+        """Never on disk, it is drawn with the finding that it is not there, and closed it is no
+        document at all, whether anything was typed in it or not."""
+        draft = tmp_path / "draft.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, holding(draft, typed))
+        assert self.on_screen(tmp_path, writer) == {"draft.ddd.json": ["file-not-found"]}
+        self.told(server, closing(draft))
+        assert self.on_screen(tmp_path, writer) == {}
+
+    @pytest.mark.parametrize("folder", ["common", "zcommon"])
+    def test_a_types_file_is_no_mistake_once_its_project_is_open(
+        self, tmp_path: Path, folder: str
+    ) -> None:
+        """In a folder of its own, the file has no project above it, and read on its own it is said
+        to be neither a project nor a component. Its project open, the project's run reports on it,
+        whichever of the two is opened first and however their paths sort."""
+        write_tree(
+            tmp_path,
+            {
+                f"{folder}/types.ddd.json": types(scalar_type("Speed_t", "uint8")),
+                "images/one.ddd.json": project("One", f"../{folder}/types.ddd.json"),
+            },
+        )
+        held, one = tmp_path / folder / "types.ddd.json", tmp_path / "images" / "one.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(held))
+        assert codes(writer, held) == ["file-kind"]
+        self.told(server, *self.opened(one))
+        whole = self.on_screen(tmp_path, writer)
+        assert "file-kind" not in codes(writer, held)
+        for message in (changed_on_disk(one), self.saved(held), self.saved(one)):
+            self.told(server, message)
+            assert self.on_screen(tmp_path, writer) == whole
+        self.told(server, closing(one), self.saved(held), self.saved(held))
+        assert self.on_screen(tmp_path, writer) == whole, "its project closed, it is its project's"
+        assert service.collect([], [held, one], tmp_path) == service.collect(
+            [], [one, held], tmp_path
+        )
+
+    @pytest.mark.parametrize("opened", ["lib", "panel"])
+    @pytest.mark.parametrize("outer", ["app", "zapp", "lib"])
+    def test_a_project_another_open_one_includes_shows_what_that_one_says(
+        self, tmp_path: Path, outer: str, opened: str
+    ) -> None:
+        """``lib`` is a project of its own, in a folder beside the one that includes it or in the
+        same. Alone it has a reader of a value nobody in it writes; the other, open as well, writes
+        it, and is what answers for the file, whether ``lib`` is open or its component, whichever
+        is opened, saved or reported, and however their paths sort."""
+        write_tree(
+            tmp_path,
+            {
+                "lib/lib.ddd.json": project("Lib", "panel.ddd.json"),
+                "lib/panel.ddd.json": self.READER,
+                f"{outer}/outer.ddd.json": project("Outer", "../lib/lib.ddd.json", "pump.ddd.json"),
+                f"{outer}/pump.ddd.json": self.WRITER,
+            },
+        )
+        lib, whole = tmp_path / "lib" / f"{opened}.ddd.json", tmp_path / outer / "outer.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(lib))
+        alone = {"lib/panel.ddd.json": ["missing-producer"]} if outer != "lib" else {}
+        assert self.on_screen(tmp_path, writer) == alone
+        then = (changed_on_disk(whole), self.saved(lib), closing(whole), self.saved(lib))
+        for message in (*self.opened(whole), *then, self.saved(lib)):
+            self.told(server, message)
+            assert self.on_screen(tmp_path, writer) == {}
+
+    def test_a_project_a_build_names_answers_though_another_build_s_includes_it(
+        self, tmp_path: Path
+    ) -> None:
+        """An image of its own, the library is built as its record says, and checked so as well."""
+        write_tree(
+            tmp_path,
+            {
+                "lib/lib.ddd.json": project("Lib", "panel.ddd.json"),
+                "lib/panel.ddd.json": self.READER,
+                "app/app.ddd.json": project("App", "../lib/lib.ddd.json", "pump.ddd.json"),
+                "app/pump.ddd.json": self.WRITER,
+            },
+        )
+        for name in ("lib", "app"):
+            build_record(tmp_path, tmp_path / name / f"{name}.ddd.json", image=f"{name}.elf")
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(tmp_path / "app" / "pump.ddd.json"))
+        assert self.on_screen(tmp_path, writer) == {"lib/panel.ddd.json": ["missing-producer"]}
+
+    def test_two_projects_that_include_each_other_are_both_checked(self, tmp_path: Path) -> None:
+        """Neither is a part of the other: each shows the finding its own run has about it."""
+        write_tree(
+            tmp_path,
+            {
+                "a/a.ddd.json": project("A", "../b/b.ddd.json"),
+                "b/b.ddd.json": project("B", "../a/a.ddd.json"),
+            },
+        )
+        a, b = tmp_path / "a" / "a.ddd.json", tmp_path / "b" / "b.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(a, b))
+        assert self.on_screen(tmp_path, writer) == {
+            "a/a.ddd.json": ["include-cycle"],
+            "b/b.ddd.json": ["include-cycle"],
+        }
+
+    def test_what_a_removed_record_kept_quiet_is_not_checked_without_it(
+        self, tmp_path: Path
+    ) -> None:
+        """Two images share the open component, and the second ignores what its project has to say.
+        Its record goes, with the image: nobody opened its project, which is no build's any more,
+        and read as the project file it is it would show what the build ignored."""
+        write_tree(
+            tmp_path,
+            {
+                "shared/pump.ddd.json": self.IDLE,
+                "one/p.ddd.json": project("One", "../shared/pump.ddd.json"),
+                "two/p.ddd.json": project("Two", "../shared/pump.ddd.json", "panel.ddd.json"),
+                "two/panel.ddd.json": self.READER,
+            },
+        )
+        pump = tmp_path / "shared" / "pump.ddd.json"
+        build_record(tmp_path, tmp_path / "one" / "p.ddd.json", image="one.elf")
+        record = build_record(
+            tmp_path,
+            tmp_path / "two" / "p.ddd.json",
+            image="two.elf",
+            severity=["missing-producer=ignore"],
+        )
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(pump))
+        record.unlink()
+        for message in (changed_on_disk(record, kind=3), changed_on_disk(pump), self.saved(pump)):
+            self.told(server, message)
+            assert self.on_screen(tmp_path, writer) == {}
+
+    def test_a_closed_project_with_nothing_on_screen_is_not_analysed_again(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """What a check looks at is bounded by what is on screen, and not by what the session has
+        opened: of two closed projects, the one with a finding is analysed again when a document of
+        a third is opened, until it has none, and the one with none is not, whatever file of
+        another project the client reports."""
+        write_tree(
+            tmp_path,
+            {
+                "quiet/p.ddd.json": project("Quiet"),
+                "loud/p.ddd.json": project("Loud", "panel.ddd.json"),
+                "loud/panel.ddd.json": self.READER,
+                "third/p.ddd.json": project("Third"),
+            },
+        )
+        quiet, loud, third = (tmp_path / name / "p.ddd.json" for name in ("quiet", "loud", "third"))
+        server, _ = self.started(tmp_path)
+        panel = loud.with_name("panel.ddd.json")
+        self.told(server, *self.opened(quiet), closing(quiet), *self.opened(panel), closing(panel))
+        analysed: list[str] = []
+        original = service.analyze
+
+        def counted(workspace: Any, *args: Any, **kwargs: Any) -> Any:
+            analysed.append(workspace.name)
+            return original(workspace, *args, **kwargs)
+
+        monkeypatch.setattr(service, "analyze", counted)
+
+        def analysed_for(*messages: dict[str, Any]) -> list[str]:
+            analysed.clear()
+            self.told(server, *messages)
+            return sorted(analysed)
+
+        assert analysed_for(*self.opened(third)) == ["Loud", "Third"]
+        write_tree(tmp_path, {"loud/panel.ddd.json": component("Panel", self.IDLE_LOCAL)})
+        assert analysed_for(changed_on_disk(panel)) == ["Loud", "Third"]
+        assert analysed_for(self.saved(third)) == ["Third"]
+        assert analysed_for(changed_on_disk(panel)) == ["Loud", "Third"]
+
+    def test_a_document_that_joins_a_project_has_everything_analysed_once(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Two components are open that no project holds, and a pull brings a project of the first.
+        What was read on its own is no project that the document has left: the check that finds the
+        new project analyses it once, and reads the other component once."""
+        write_tree(tmp_path, {"lamp.ddd.json": self.IDLE, "pump.ddd.json": self.IDLE})
+        server, _ = self.started(tmp_path)
+        self.told(server, *self.opened(tmp_path / "lamp.ddd.json", tmp_path / "pump.ddd.json"))
+        write_tree(tmp_path, {"p.ddd.json": project("P", "lamp.ddd.json")})
+        analysed: list[str] = []
+        original = service.analyze
+
+        def counting(workspace: Any, *args: Any, **options: Any) -> Any:
+            analysed.append(workspace.name)
+            return original(workspace, *args, **options)
+
+        monkeypatch.setattr(service, "analyze", counting)
+        self.told(server, changed_on_disk(tmp_path / "p.ddd.json", kind=1))
+        assert sorted(analysed) == ["P", "Pump"]
+
+    def test_a_document_named_twice_is_read_once(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One file, named as the disk spells it and through a folder above and back."""
+        write_tree(tmp_path, {"sub/panel.ddd.json": self.READER})
+        panel = tmp_path / "sub" / "panel.ddd.json"
+        analysed: list[Any] = []
+        original = service.analyze
+        monkeypatch.setattr(service, "analyze", lambda *a: analysed.append(a) or original(*a))
+        service.collect([], [panel, tmp_path / "sub" / ".." / "sub" / panel.name], tmp_path)
+        assert len(analysed) == 1
+
+    @pytest.mark.parametrize("state", ["open", "closed"])
+    def test_a_defect_in_one_project_costs_no_check_of_another(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: str
+    ) -> None:
+        """A project on screen meets a defect of ddd's own at every check. A document of another one
+        is checked nonetheless when it is opened, as it would be alone, and what was on screen of
+        the first stays, since nothing is known of it. What was found so is known to the first check
+        that meets no defect."""
+        write_tree(
+            tmp_path,
+            {
+                "one/p.ddd.json": project("One", "panel.ddd.json"),
+                "one/panel.ddd.json": self.READER,
+                "two/lamp.ddd.json": component("Lamp", declare("output", "Lit")),
+            },
+        )
+        panel, lamp = tmp_path / "one" / "panel.ddd.json", tmp_path / "two" / "lamp.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel))
+        if state == "closed":
+            self.told(server, closing(panel))
+        shown = {"one/panel.ddd.json": ["missing-producer"]}
+        original = service.analyze
+
+        def defective(workspace: Any, *args: Any, **options: Any) -> Any:
+            if workspace.name == "One":
+                msg = "a defect of ddd"
+                raise KeyError(msg)
+            return original(workspace, *args, **options)
+
+        with monkeypatch.context() as patched:
+            patched.setattr(service, "analyze", defective)
+            for content, findings in (
+                (
+                    component("Lamp", declare("output", "Lit")),
+                    {"two/lamp.ddd.json": ["missing-id"]},
+                ),
+                (component("Lamp", self.IDLE_LOCAL), {}),
+                (
+                    component("Lamp", declare("output", "Lit")),
+                    {"two/lamp.ddd.json": ["missing-id"]},
+                ),
+            ):
+                write_tree(tmp_path, {"two/lamp.ddd.json": content})
+                with pytest.raises(KeyError, match="a defect of ddd"):
+                    self.told(server, *self.opened(lamp))
+                assert self.on_screen(tmp_path, writer) == {**shown, **findings}
+        self.told(server, closing(lamp), self.saved(panel))
+        assert self.on_screen(tmp_path, writer) == {**shown, "two/lamp.ddd.json": ["missing-id"]}
+
+    def test_an_open_document_changed_on_disk_is_checked_where_a_project_meets_a_defect(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The project that meets it at each check is closed, and a pull rewrites the open document
+        of another: the message names no document to check, and what is open is checked all the
+        same. What is remembered of it does not grow with the checks that fail."""
+        write_tree(
+            tmp_path,
+            {
+                "one/p.ddd.json": project("One", "panel.ddd.json"),
+                "one/panel.ddd.json": self.READER,
+                "two/lamp.ddd.json": self.IDLE,
+            },
+        )
+        panel, lamp = tmp_path / "one" / "panel.ddd.json", tmp_path / "two" / "lamp.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel), closing(panel), *self.opened(lamp))
+        original = service.analyze
+
+        def defective(workspace: Any, *args: Any, **options: Any) -> Any:
+            if workspace.name == "One":
+                msg = "a defect of ddd"
+                raise KeyError(msg)
+            return original(workspace, *args, **options)
+
+        monkeypatch.setattr(service, "analyze", defective)
+        write_tree(tmp_path, {"two/lamp.ddd.json": component("Lamp", declare("output", "Lit"))})
+        for _ in range(3):
+            with pytest.raises(KeyError, match="a defect of ddd"):
+                self.told(server, changed_on_disk(lamp))
+            assert self.on_screen(tmp_path, writer) == {
+                "one/panel.ddd.json": ["missing-producer"],
+                "two/lamp.ddd.json": ["missing-id"],
+            }
+            assert [answer.place for answer in server._answers].count(lamp) == 1
+
+    def test_a_deleted_description_is_not_checked_where_a_project_meets_a_defect(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Nothing is open, and a pull deletes one description and rewrites another, while the
+        project on screen meets a defect of ddd's own. The one rewritten is checked, and nothing is
+        said of the one that is not there."""
+        write_tree(
+            tmp_path,
+            {
+                "one/p.ddd.json": project("One", "panel.ddd.json"),
+                "one/panel.ddd.json": self.READER,
+                "two/gone.ddd.json": self.IDLE,
+                "two/lamp.ddd.json": self.IDLE,
+            },
+        )
+        panel = tmp_path / "one" / "panel.ddd.json"
+        gone, lamp = tmp_path / "two" / "gone.ddd.json", tmp_path / "two" / "lamp.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel), closing(panel))
+        original = service.analyze
+
+        def defective(workspace: Any, *args: Any, **options: Any) -> Any:
+            if workspace.name == "One":
+                msg = "a defect of ddd"
+                raise KeyError(msg)
+            return original(workspace, *args, **options)
+
+        monkeypatch.setattr(service, "analyze", defective)
+        gone.unlink()
+        write_tree(tmp_path, {"two/lamp.ddd.json": component("Lamp", declare("output", "Lit"))})
+        with pytest.raises(KeyError, match="a defect of ddd"):
+            self.told(server, changed_on_disk(gone, lamp))
+        assert self.on_screen(tmp_path, writer) == {
+            "one/panel.ddd.json": ["missing-producer"],
+            "two/lamp.ddd.json": ["missing-id"],
+        }
+
+    def test_a_defect_in_a_check_forgets_no_project_on_screen(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A check that fails through a defect says nothing, and the next one is of everything that
+        was on screen before it."""
+        write_tree(
+            tmp_path,
+            {
+                "one/p.ddd.json": project("One", "panel.ddd.json"),
+                "one/panel.ddd.json": self.READER,
+                "two/lamp.ddd.json": self.IDLE,
+            },
+        )
+        panel, lamp = tmp_path / "one" / "panel.ddd.json", tmp_path / "two" / "lamp.ddd.json"
+        server, writer = self.started(tmp_path)
+        self.told(server, *self.opened(panel), closing(panel))
+        shown = {"one/panel.ddd.json": ["missing-producer"]}
+        assert self.on_screen(tmp_path, writer) == shown
+
+        def failing(*_: Any, **__: Any) -> Any:
+            msg = "a defect of the server's own"
+            raise RuntimeError(msg)
+
+        with monkeypatch.context() as patched:
+            patched.setattr(server_module, "collect", failing)
+            with pytest.raises(RuntimeError, match="a defect of the server's own"):
+                self.told(server, *self.opened(lamp))
+        self.told(server, self.saved(lamp))
+        assert self.on_screen(tmp_path, writer) == shown
 
 
 class Arrivals:
@@ -13920,10 +15153,9 @@ class TestDocumentsMarkedTogetherAreCheckedTogether:
         assert Server(io.BytesIO(), writer, root=tmp_path)._serve(inbox) == 0
         assert taken == [len(opening), len(opening) + 2]
 
-    def test_a_check_withdraws_only_the_files_it_reported_on(self, tmp_path: Path) -> None:
-        """The rule that a check withdraws only the findings of the files it reported on holds for a
-        check of what arrived together: opening a file of another project keeps this one's
-        findings."""
+    def test_what_is_open_already_is_checked_with_what_arrives(self, tmp_path: Path) -> None:
+        """A check of what arrived together is of every open document as well: opening a file of
+        another project keeps this one's findings."""
         write_tree(
             tmp_path,
             {
@@ -13947,8 +15179,8 @@ class TestDocumentsMarkedTogetherAreCheckedTogether:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """Answered as a defect in a notification is: with nothing, and its trace on stderr, naming
-        the messages that marked the documents. The next message is handled, and the documents are
-        not checked again for it."""
+        the messages that asked for the check. The next message is handled, and what they named is
+        not named again with it."""
         tabs = self.tabs(tmp_path)
         checked: list[tuple[Path, ...]] = []
         original = Server.refresh
@@ -13985,8 +15217,8 @@ class TestDocumentsMarkedTogetherAreCheckedTogether:
     def test_broken_framing_ends_the_run_once_what_came_before_it_is_checked(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """The check of a document marked before the break is still owed when the break ends the
-        run with 1, said once on stderr."""
+        """The check asked for before the break is still owed when the break ends the run with 1,
+        said once on stderr."""
         tabs = self.tabs(tmp_path)
         writer = io.BytesIO()
         broken = ProtocolError("Content-Length is not a count of bytes")
@@ -15381,8 +16613,9 @@ class TestFoldersAddedAndRemovedLater:
     """The workspace folders are the client's, and it adds and removes them while the session runs.
     A folder added while the session runs is followed as one named at ``initialize`` is: a document
     in it is not checked as one outside every folder, on its own, but its project is found above it.
-    A folder removed is answered as if it had never been named: what was published under it alone is
-    withdrawn, and an open document under it is checked as one outside every folder."""
+    A folder removed is answered as if it had never been named: the findings of a closed project
+    under it alone are withdrawn, and an open document under it is checked as one outside every
+    folder."""
 
     def tree(self, tmp_path: Path) -> tuple[Path, Path, Path]:
         """Folder ``a``, and folder ``b`` holding the project of ``parts/c.ddd.json`` and
@@ -15494,13 +16727,12 @@ class TestFoldersAddedAndRemovedLater:
         assert self.publications(writer, d) == 1
         assert server.roots == [a, b / "parts"]
 
-    def test_a_file_the_removed_folder_alone_answered_for_is_checked_again(
+    def test_a_file_the_removed_folder_alone_answered_for_keeps_nothing_it_said(
         self, tmp_path: Path
     ) -> None:
         """``parts`` stays as a folder of its own, holding no project: ``d`` is not under the
-        removed folder alone, so it is not withdrawn, and with ``c`` open it was not checked again
-        either, keeping the ``missing-producer`` only the project above ``parts`` gave it. As
-        one outside every project it says nothing of the kind."""
+        removed folder alone, and the project that gave it its ``missing-producer`` is. With ``c``
+        open, whose project that was, nothing says it any more."""
         a, b, c = self.tree(tmp_path)
         d = b / "parts" / "d.ddd.json"
         writer = io.BytesIO()

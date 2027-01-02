@@ -24,12 +24,15 @@ the server's log, where a defect is seen rather than hidden. Only ``Exception`` 
 interrupt still ends the run.
 
 Only ``didOpen``, ``didSave``, a watched change, a change of the workspace folders and the
-``didClose`` of a document whose buffer drew its findings elsewhere than its file refresh, and
-what they mark is checked together. The stream is read ahead on a thread of its own, which
-is what tells the messages that came together from one not sent yet: once a message marks a
-document, the messages already waiting behind it are handled, and every document marked by
-then is checked, each project once - before a request among them is answered, and without
-waiting for a message that has not arrived (:meth:`Server._serve`). Nothing is analysed per
+``didClose`` of a document that has no file, or whose buffer drew its findings elsewhere than its
+file, ask for a check, and a check is of everything on screen, whichever of them asked: every
+configured build, every open document, and every project nobody has open any more that has a finding
+on screen or reads a document still open (:meth:`Server.refresh`). What they ask for together is
+checked once. The stream is read ahead on a thread of its own, which is what tells the messages
+that came together from one not sent yet: once a message asks for a check, the messages already
+waiting behind it are handled, and the check is made, each project analysed once - before a request
+among them is answered, and without waiting for a message that has not arrived
+(:meth:`Server._serve`). Nothing is analysed per
 keystroke: the analysis reads the files from disk, so the editor and the server agree exactly
 at the moment of a save, and a half-typed document never produces a screenful of findings
 about a mistake nobody has finished making yet. The *text* of every open document is
@@ -49,7 +52,7 @@ import re
 import sys
 import threading
 import traceback
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -62,7 +65,7 @@ from ddd.build_info import BUILD_INFO_FILENAME, BuildInfo
 from ddd.editing import EditError
 from ddd.ir import DataDictionary
 from ddd.loading import DDD_SUFFIX, named_as_a_description
-from ddd.lsp.diagnostics import collect
+from ddd.lsp.diagnostics import Answer, collect
 from ddd.lsp.discovery import build_files, load_builds
 from ddd.lsp.edits import QUICK_FIX, UNKNOWN_UNIT, Asked, Elsewhere, actions_across
 from ddd.lsp.hover import (
@@ -225,6 +228,16 @@ def uri_to_path(uri: str) -> Path:
     return Path(path)
 
 
+def _on_disk(path: Path) -> bool:
+    """Whether there is a file at ``path``. One that cannot be asked about, in a folder that may not
+    be searched or on a share that is gone, is not there: ``Path.exists`` says so from python 3.14
+    on, and raised before."""
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
 def _nameable(path: str) -> bool:
     """Whether a file system can be asked about ``path`` at all.
 
@@ -382,11 +395,10 @@ class Server:
         under: a file goes out under its resolved spelling until the client opens it under another,
         and its findings are then withdrawn under the first, where nothing would publish again
         (:meth:`_publish`)."""
-        self._reported: dict[Path, frozenset[Path]] = {}
-        """What each run a check made last reported on, by the resolved path it ran from - a
-        build's project, a description found above a document, a document (:func:`collect`): what
-        tells a file that run no longer reports on, whose findings are withdrawn, from one no run
-        looked at this time, which keeps them (:meth:`refresh`)."""
+        self._answers: list[Answer] = []
+        """Each run that answered for a document, and each build's, as the last check that asked for
+        it made it (:func:`collect`): what the next one asks about again once the document is closed
+        (:meth:`_kept`) or in that project no longer (:meth:`_left`)."""
         self._announced: tuple[str, ...] | None = None
         """What was last said about the configured projects, so it is not said every save."""
 
@@ -497,13 +509,14 @@ class Server:
         anybody knows.
         """
 
-        self._marked: list[tuple[str, Path]] = []
-        """Each document the next check checks, by its resolved path, with the method that
-        marked it, in the order they were marked; a document marked twice is checked once.
+        self._marked: list[tuple[str, tuple[Path, ...]]] = []
+        """Each message the next check is for, by its method, in the order they came, with the
+        documents it names beside what a check is of in any case (:meth:`refresh`), by their
+        resolved paths.
 
-        ``didOpen``, ``didSave`` and a watched change mark their documents rather than checking
-        them, and the marked documents are checked together (:meth:`_serve`): with ten documents
-        open, a save and the watch event that follows it were eleven analyses of one project.
+        ``didOpen``, ``didSave`` and a watched change ask for a check rather than making one, and
+        what they ask for together is one check (:meth:`_serve`): with ten documents open, a save
+        and the watch event that follows it were eleven analyses of one project.
         """
 
     def run(self) -> int:
@@ -547,20 +560,20 @@ class Server:
                 return
 
     def _serve(self, inbox: _Inbox) -> int:
-        """Handle what the reading thread queued, one message at a time, and check the documents
-        the messages mark together.
+        """Handle what the reading thread queued, one message at a time, and make one check for the
+        messages that ask for one together.
 
-        The marked documents are checked once every message that was already queued behind the
-        first of them is handled, so a save and the watch event the editor sends for it are one
-        check, and so are the ``didOpen`` an editor sends for each file it opens to apply a
-        rename. Two things come first: a message that is answered, and the end of the run, since
+        The check is made once every message that was already queued behind the first that asks for
+        it is handled, so a save and the watch event the editor sends for it are one check, and so
+        are the ``didOpen`` an editor sends for each file it opens to apply a rename. Two things
+        come first: a message that is answered, and the end of the run, since
         an answer may be about what the check finds, and a check due when the run ends is still
         owed - the client's answer to a request of the server's is answered nothing, and does not
         come first (:func:`_answered`). Nothing waits for a message that has not arrived: a check
         held until the queue empties would wait for as long as a client sends ``didChange`` at
         every keystroke.
         """
-        behind = 0  # the messages queued behind the first marked document, not handled yet
+        behind = 0  # the messages queued behind the first that asked for a check, not handled yet
         while True:
             read = inbox.get()
             if not isinstance(read, dict) or _answered(read):
@@ -590,8 +603,8 @@ class Server:
         """Act on one message inside the net; ``False`` means the client asked the server to
         exit.
 
-        What the message marks is left for :meth:`_serve` to check, which does that inside the
-        net as well (:meth:`_settle`).
+        The check the message asks for is left for :meth:`_serve` to make, which does that inside
+        the net as well (:meth:`_settle`).
         """
         try:
             return self._act(message)
@@ -611,12 +624,13 @@ class Server:
         return True
 
     def _settle(self) -> None:
-        """Check the marked documents inside the net.
+        """Make the check asked for inside the net.
 
         A defect in that check is answered as one in a notification is, since only
-        notifications mark: with nothing, and its trace on stderr naming the methods that marked
-        the documents. They are unmarked before the check runs, so the next message does not
-        meet the same defect again.
+        notifications ask for one: with nothing, and its trace on stderr naming their methods. What
+        was asked for is forgotten before the check runs, so that it is not asked for again with
+        the next message. A project that meets the defect and stays on screen meets it at the next
+        check all the same, which then leaves it out (:meth:`refresh`).
         """
         marking = ", ".join(dict.fromkeys(method for method, _ in self._marked))
         try:
@@ -673,35 +687,26 @@ class Server:
         return None
 
     def _handle(self, message: dict[str, Any]) -> bool:
-        """Act on one message and check what it marked, outside the net; ``False`` means the
+        """Act on one message and make the check it asks for, outside the net; ``False`` means the
         client asked the server to exit.
 
         What :meth:`_serve` does with a message nothing is queued behind, one message at a time:
-        each call that marks a document checks it before returning.
+        the check is made before the call returns.
         """
         keep_going = self._act(message)
         self._refresh_marked()
         return keep_going
 
     def _refresh_marked(self) -> None:
-        """Check every marked document together, and unmark them first.
-
-        A marked path that is neither on disk nor open is not checked: it is deleted, whether a
-        watch event reported it so or it went after it was marked, and a run started from it is
-        what reports a file that does not exist (:meth:`_withdraw_deleted`).
-        """
+        """Make the one check the messages marked since the last asked for, if any did, and unmark
+        them first."""
         marked, self._marked = self._marked, []
-        documents = [
-            path
-            for path in dict.fromkeys(path for _, path in marked)
-            if path.exists() or path in self._open
-        ]
-        if documents:
-            self.refresh(*documents)
+        if marked:
+            self.refresh(*dict.fromkeys(path for _, paths in marked for path in paths))
 
     def _act(self, message: dict[str, Any]) -> bool:
-        """Act on one message, marking the documents it asks to be checked rather than checking
-        them; ``False`` means the client asked the server to exit.
+        """Act on one message, noting the check it asks for rather than making it (:meth:`_mark`);
+        ``False`` means the client asked the server to exit.
 
         A message naming no method is answered nothing: carrying an ``id``, it is the client's
         answer to a request of the server's (:meth:`_watch`). It was refused - as a request of a
@@ -821,41 +826,40 @@ class Server:
             self._open[path] = (text, version if isinstance(version, int) else None)
 
     def _closed(self, path: Path) -> None:
-        """Forget the buffer of a document the client closed, and mark the document for a check
-        where its findings are on screen and were drawn in a buffer whose lines are not its file's.
+        """Forget the buffer of a document the client closed, and ask for a check where its
+        findings are on screen and were drawn in a buffer whose lines are not its file's, or where
+        it has no file.
 
         An open document's findings are drawn in its buffer (:func:`collect`), and closed without
         saving, the buffer is gone: lines typed above a key, unsaved, kept the key's finding that
         many lines below it on the disk, until the next check that reported on the file. Checked
         again, the findings are drawn in the disk's text. A buffer holding the file's lines drew
-        them where the disk has them, and costs no check (:func:`~ddd.ranges.lines_differ`).
+        them where the disk has them, and costs no check (:func:`~ddd.ranges.lines_differ`). And a
+        document never saved, or deleted since, is no document once it is closed.
         """
         resolved = path.resolve()
         closed = self._open.pop(resolved, None)
-        if closed is not None and resolved in self._published and lines_differ(resolved, closed[0]):
+        if (
+            closed is not None
+            and resolved in self._published
+            and (lines_differ(resolved, closed[0]) or not _on_disk(resolved))
+        ):
             self._mark(_DID_CLOSE, path)
 
     def _watched(self, message: dict[str, Any]) -> None:
-        """Mark for a check again, because what was read from disk is no longer what is on it.
+        """Ask for a check, because what was read from disk is no longer what is on it.
 
-        Every open document: a document is published through the project above it, so a change
-        in a file nobody has open is precisely the case that moves a finding onto one somebody
-        does. And every description that changed whose findings are on screen or that a check
-        ran from (:attr:`_reported`), open or not: with a document of another project open, and
-        none of its own, a description a pull fixed went on showing what the pull had fixed, and
-        one that had no findings of its own on screen went on showing those of the components it
-        included, though it included them no more. With nothing open the Problems list on screen
-        still describes the project as it was, and every description that changed is a root to
-        check it from, but for one deleted (:meth:`_refresh_marked`). A build record that changed
-        changes which projects there are and their severities, so every file whose findings are
-        on screen is checked again, whatever is open, under the records the next check searches
-        for (:meth:`_mark` forgets what was found): a file only the build of a record gone since
-        reported on is then checked as what it is now. A record is never checked as a
-        description, nor is anything else the client reports that is none: so checked, it was
-        read as a component and given a finding of its own.
+        A check is of every open document and of every project on screen (:meth:`refresh`), so most
+        of what changes behind the editor needs no asking about: a description one of them read,
+        or a build record, whose change is one of which projects there are and of their
+        severities, and which the check searches for again. Two things are asked about beside
+        them. With nothing open, every description that changed: the Problems list still on screen
+        describes the files as they were, and each is a place to check them from. And whatever is
+        open, a project closed with nothing on screen whose last check read a file that changed,
+        since a pull that mends one project may break another.
 
-        Marked, and checked together: checked one at a time, ten open documents of one project
-        were ten analyses of it, at every save the editor's watcher reports.
+        A record is never checked as a description, nor is anything else the client reports that
+        is none: so checked, it was read as a component and given a finding of its own.
         """
         params = _field(message.get("params"), dict, "params")
         changes = _field(params.get("changes"), list, "params.changes")
@@ -869,20 +873,12 @@ class Server:
             )
             for change in changes
         ]
-        descriptions = [path for path in touched if named_as_a_description(path.name)]
-        documents = sorted(self._open)
-        if documents:
-            documents.extend(
-                path
-                for path in descriptions
-                if path.resolve() in self._published or path.resolve() in self._reported
-            )
-        else:
-            documents = descriptions
-        if any(path.name == BUILD_INFO_FILENAME for path in touched):
-            documents.extend(sorted(self._published))
+        changed = {path.resolve() for path in touched if named_as_a_description(path.name)}
+        documents = [] if self._open else sorted(changed)
+        documents.extend(
+            answer.place for answer in self._kept() if not changed.isdisjoint(answer.files)
+        )
         self._mark(_DID_CHANGE_WATCHED, *documents)
-        self._withdraw_deleted()
 
     def _watch(self) -> None:
         """Ask the client to watch every description and every build record, once, where it takes
@@ -906,18 +902,16 @@ class Server:
         write_message(self.writer, request(_WATCHER, _REGISTER, {"registrations": [registration]}))
 
     def _folders_changed(self, message: dict[str, Any]) -> None:
-        """Follow the workspace folders the client adds and removes while the session runs, and
-        mark for a check again what the change moves.
+        """Follow the workspace folders the client adds and removes while the session runs, and ask
+        for a check of what is open and on screen, under the folders as they are now.
 
         A folder added is walked by the search for build records and by the search above a
         document as if the client had named it at ``initialize``, and a folder removed as if it
         had never been named: a document of a folder added later was checked as one outside every
-        folder, on its own, though its project was there to be found. What was published under a
-        removed folder alone is withdrawn, since no check need report on it again and its findings
-        would then stay on screen for good - but for an open document, which is checked again with
-        the others, as one outside every folder where no folder that stays holds it. What is on
-        screen and stays is checked again as well, open document or none: the findings of a file
-        outside the folder, or under one that stays, may be the removed folder's checks alone.
+        folder, on its own, though its project was there to be found. A project lying under a
+        removed folder alone is not asked about again, and its findings leave the screen with the
+        check - but what an open document asks for is the document's, which is checked as one
+        outside every folder where no folder that stays holds it.
 
         Every field is read before any is kept, as at ``initialize``: a change refused for one
         folder takes none of the others.
@@ -932,21 +926,22 @@ class Server:
         kept = [folder for folder in self._folders if folder.resolve() not in gone]
         self._folders = kept + added
         roots = [root.resolve() for root in self.roots]
-        for path in sorted(self._published):
-            if (
-                path not in self._open
-                and not gone.isdisjoint(path.parents)
-                and all(root not in path.parents for root in roots)
-            ):
-                self._publish(path, [])
-        self._mark(_DID_CHANGE_FOLDERS, *sorted({*self._open, *self._published}))
+        self._answers = [
+            answer
+            for answer in self._answers
+            if gone.isdisjoint(answer.place.parents)
+            or any(root in answer.place.parents for root in roots)
+        ]
+        self._mark(_DID_CHANGE_FOLDERS)
 
     def _mark(self, method: str, *documents: Path) -> None:
-        """Mark documents for the next check, which checks them together, and drop at once what
-        was read from disk (:meth:`_forget`): a file saved or watched changing is no longer what
-        was read, and one opened is about to be read again."""
+        """Ask for a check, of these documents beside what a check is of in any case, and drop at
+        once what was read from disk (:meth:`_forget`): a file saved or watched changing is no
+        longer what was read, and one opened is about to be read again. There is nothing to check
+        where no document is named and none is open or on screen."""
         self._forget()
-        self._marked.extend((method, document.resolve()) for document in documents)
+        if documents or self._open or self._published:
+            self._marked.append((method, tuple(document.resolve() for document in documents)))
 
     def _cache(self, path: Path | None = None) -> dict[Path, Document]:
         """A document cache seeded with every open buffer, under both spellings of its path.
@@ -1109,9 +1104,9 @@ class Server:
     def _forget(self) -> None:
         """Drop what was read from disk, because it is about to be read again.
 
-        Called wherever the files may no longer be what they were: at every message that marks
-        a document for a check - an open, a save, a watched change - and at the check itself,
-        and after a rename, which rewrites them from here.
+        Called wherever the files may no longer be what they were: at every message that asks for
+        a check - an open, a save, a watched change - and at the check itself, and after a rename,
+        which rewrites them from here.
         """
         self._builds = None
         self._projects.clear()
@@ -1133,22 +1128,33 @@ class Server:
         return kept
 
     def refresh(self, *documents: Path) -> None:
-        """Re-run the checks over these documents and publish what they say about every file
-        involved.
+        """Run the checks again over everything the reader has in front of them, and publish what
+        they say: over every configured build, every open document and these ``documents``, and
+        every project whose document is closed since, while it has a finding on screen or reads an
+        open document.
 
         Every configured build is run, not only the one that claims a document. A component
         linked into two images is in two projects and they need not agree, and the answer to
         which one the reader cares about is "both": whichever is broken is broken.
 
-        The documents are checked together, each project once however many of them it holds or
-        answers for (:func:`~ddd.lsp.diagnostics.collect`), each searched for above within the
-        workspace folder holding it. What is found is the disk's, and an open document's
-        findings are drawn in its buffer, as it stands on screen.
+        All of it at every check, whatever asked for one, so that what is on screen after it is
+        what it says and nothing else. A check of the saved document alone has to keep every other
+        file as it was, and what is kept so outlives its cause: a pull mending a file nobody had
+        open left the findings it mended on screen until the server was started again, and of a
+        component two projects share, the findings of one went when a document of the other was
+        opened. Each project is analysed once however many of the documents it holds or answers for
+        (:func:`~ddd.lsp.diagnostics.collect`) - twice at a check that finds an open document gone
+        from one - and one closed with nothing on screen is left alone, so that a check costs what
+        is open and on screen, and not what the session has opened.
 
-        A file is withdrawn by a check that reported on it and found nothing, and by one whose
-        run from where it ran last time no longer reports on it, while no other run of the check
-        does: a component taken out of its project's ``includes`` is no longer the project's,
-        and the build no longer reports on it either (:attr:`_reported`).
+        So one project on screen that meets a defect of this server's own stops the check of all
+        the others. The builds and these ``documents`` are then checked alone, or the open ones
+        where a message names none, and what is on screen of any other file stays as it is, since
+        nothing is known of it.
+
+        Each document is searched for above within the workspace folder holding it. What is found
+        is the disk's, and an open document's findings are drawn in its buffer, as it stands on
+        screen.
         """
         self._forget()
         builds = self._builds_now()
@@ -1156,31 +1162,142 @@ class Server:
         # A record naming a project that is not there is dropped rather than analysed. Running
         # it produces one finding, "file does not exist", published against a file nobody can
         # open - and the thing actually wrong is the record, which the log has just said.
-        ran: dict[Path, set[Path]] = {}
+        found = [info for info in builds if Path(info.project).is_file()]
+        named = dict.fromkeys(document.resolve() for document in documents)
+        try:
+            reports = self._checked(found, named)
+        except Exception:
+            reports, answers = self._collected(found, self._there(named or self._open))
+            self._show(reports, self._published.keys() & reports.keys())
+            again = {answer.document for answer in answers}
+            self._answers = [*answers, *(a for a in self._answers if a.document not in again)]
+            raise
+        self._show(reports, self._published)
+        self._mended()
+
+    def _checked(
+        self, builds: Sequence[BuildInfo], named: Iterable[Path]
+    ) -> dict[Path, list[dict[str, Any]]]:
+        """What the checks say of everything :meth:`refresh` is of, with who answered kept for the
+        next one (:attr:`_answers`).
+
+        A build whose record is gone, or names another project by now, has files on screen that no
+        build may look at any more. Each of them is asked about, as what it is without that build,
+        and not the description the record named: left on the disk by a project given another name,
+        that one would say again, as a project like any other, what the build still says.
+        """
+        kept = self._kept()
+        standing = {Path(info.project).resolve() for info in builds}
+        asked = dict.fromkeys(
+            [
+                *named,
+                *self._open,
+                *(
+                    answer.place
+                    for answer in kept
+                    if answer.loud or not answer.files.isdisjoint(self._open)
+                ),
+                *(
+                    path
+                    for answer in self._answers
+                    if answer.document is None and answer.place not in standing
+                    for path in sorted(answer.files & self._published.keys())
+                ),
+            ]
+        )
+        there = self._there(asked)
+        reports, answers = self._collected(builds, there)
+        left = self._left(answers)
+        more = self._there(answer.place for answer in left)
+        if more:
+            there.extend(more)
+            reports, answers = self._collected(builds, there)
+        # What was not asked about keeps its answer, for the day a file of it changes
+        # (:meth:`_watched`), and so does what is not on the disk, for the day it is back: a branch
+        # switched under the editor takes a project away, and brings it again.
+        self._answers = [*answers, *(one for one in (*kept, *left) if one.place not in there)]
+        return reports
+
+    def _collected(
+        self, builds: Sequence[BuildInfo], documents: Iterable[Path]
+    ) -> tuple[dict[Path, list[dict[str, Any]]], list[Answer]]:
+        """What these builds and these documents say, and who answered
+        (:func:`~ddd.lsp.diagnostics.collect`)."""
+        answers: list[Answer] = []
         reports = collect(
-            [info for info in builds if Path(info.project).is_file()],
+            builds,
             documents,
             self._root_for,
             self._cache(),
-            ran,
+            answers,
             run_plugins=self._run_plugins,
         )
-        # What a run of this check reported on last time and no run of it reports on now.
-        dropped: set[Path] = set()
-        for origin, files in ran.items():
-            dropped |= self._reported.get(origin, frozenset()) - reports.keys()
-            self._reported[origin] = frozenset(files)
-        # Only files with something to say, plus the ones on screen that this check reported on
-        # and that have nothing to say any more, or that a run of it no longer reports on - those
-        # need an empty list to withdraw what is on screen. A file no run of this check reported
-        # on before or now keeps what it has: with no record covering it, a run looks at the
-        # document and the project above it, and says nothing of another project, which is not
-        # the same as saying it is fine.
-        current = {path for path, findings in reports.items() if findings}
-        for path in sorted(current | (self._published.keys() & (reports.keys() | dropped))):
-            self._publish(path, reports.get(path, []))
-        self._withdraw_deleted()
-        self._mended()
+        return reports, answers
+
+    def _show(
+        self, reports: Mapping[Path, list[dict[str, Any]]], on_screen: Iterable[Path]
+    ) -> None:
+        """Publish the findings of each file that has some, and an empty list for each file of
+        ``on_screen`` that has none any more, which is what withdraws them.
+
+        The empty ones go first. A build record may name its project through a link, and the one
+        file then has findings under either spelling of its path, which go out under one uri: sent
+        last, the empty list of the spelling that has none any more withdrew those of the other.
+        """
+        for path in sorted(on_screen):
+            if not reports.get(path):
+                self._publish(path, [])
+        for path, findings in sorted(reports.items()):
+            if findings:
+                self._publish(path, findings)
+
+    def _there(self, paths: Iterable[Path]) -> list[Path]:
+        """Those of ``paths`` there is anything to check at: a file, or an open document, which may
+        never have been saved. A run started anywhere else is what reports a file that does not
+        exist."""
+        return [path for path in paths if path in self._open or _on_disk(path)]
+
+    def _kept(self) -> list[Answer]:
+        """What answered for a document closed since.
+
+        An open one is asked about itself, since another project may answer for it by now
+        (:meth:`_left`). What it left on screen once it is closed is its project's, and is asked
+        about there: a pull may take the document away, and leave the rest of the project as faulty
+        as it was. A build's run answers for no document: it is made at every check, for as long as
+        its record is there.
+        """
+        return [
+            answer
+            for answer in self._answers
+            if answer.document is not None and answer.document not in self._open
+        ]
+
+    def _left(self, answers: Iterable[Answer]) -> list[Answer]:
+        """What answered at the last check for an open document that has left that project since,
+        where the project is not open itself. It is as good as closed: what it has on screen stays
+        for as long as it says it.
+
+        A pull took the document out of the project, or off the disk, or left the description
+        unreadable, which is said nowhere but there. Where a build claims the document now, or a
+        project further up holds it, that one answers in the place of the former, as it does for a
+        document opened now.
+        """
+        answering = {answer.place for answer in answers}
+        claimed: set[Path] = set()
+        holding: dict[Path | None, set[Path]] = {}
+        for answer in answers:
+            if answer.document is None:
+                claimed |= answer.files
+            holding.setdefault(answer.document, set()).add(answer.place.parent)
+        return [
+            answer
+            for answer in self._answers
+            if answer.document in self._open
+            and answer.document not in claimed
+            and answer.place not in self._open
+            and answer.place not in answering
+            and holding.get(answer.document, set()).isdisjoint(answer.place.parent.parents)
+        ]
 
     def _mended(self) -> None:
         """Forget why the quick fixes were withheld from each project this refresh reads whole.
@@ -1195,23 +1312,6 @@ class Server:
             loaded = read_project(path, run_plugins=self._run_plugins)
             if loaded is not None and not loaded.unreadable:
                 del self._told[path]
-
-    def _withdraw_deleted(self) -> None:
-        """Empty the list of a file that is no longer there, once.
-
-        A document the client has open is not gone, whatever the disk holds: a new file is
-        checked from its buffer before it is ever saved.
-
-        No run reports on a deleted file again, so without this its findings would stay on
-        screen for good. Nothing is checked from its path: a run started there is what
-        published a finding about a file that does not exist.
-        """
-        for path in sorted(
-            path
-            for path in self._published
-            if not path.exists() and path.resolve() not in self._open
-        ):
-            self._publish(path, [])
 
     def _announce(self, builds: Sequence[BuildInfo]) -> None:
         """Say which projects were found, once, and again whenever that changes.
